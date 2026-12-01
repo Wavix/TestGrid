@@ -61,7 +61,19 @@ export interface ClusterResources {
   memory_allocatable_gib: number | null
 }
 
+export interface ClusterNode {
+  name: string
+  is_schedulable: boolean
+  taints: Array<string>
+  cpu_requested_cores: number
+  cpu_allocatable_cores: number
+  memory_requested_gib: number
+  memory_allocatable_gib: number
+}
+
 export interface ClusterResourcesResponse extends ClusterResources {
+  nodes: Array<ClusterNode>
+  stand_memory_requested_gib: Record<string, number>
   warnings: Array<string>
 }
 

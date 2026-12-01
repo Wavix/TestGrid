@@ -1,6 +1,13 @@
 import { StandKind, StandSource } from "@/interfaces/stand.interface"
 
-import { freeModulesCount, isStandFreeFor, selectStand } from "./standSelection"
+import {
+  NO_OWNER,
+  filterByOwner,
+  freeModulesCount,
+  isStandFreeFor,
+  selectStand,
+  summarizeOwners
+} from "./standSelection"
 
 import type { DashboardRepositoryItem, DashboardStandItem } from "@/app/backend/dashboard/interface"
 
@@ -71,5 +78,34 @@ describe("stand selection", () => {
 
   it("matches no stand when no component is picked", () => {
     expect(isStandFreeFor(qa2, [])).toBe(false)
+  })
+})
+
+describe("owner filter", () => {
+  const ann = stand("dev-ann", [], { kind: StandKind.Ephemeral, owner: "Ann@example.org" })
+  const annSecond = stand("dev-ann-2", [], { kind: StandKind.Ephemeral, owner: "ann@example.org" })
+  const bob = stand("dev-bob", [], { kind: StandKind.Ephemeral, owner: "bob@example.org" })
+  const orphan = stand("dev-old", [], { kind: StandKind.Ephemeral })
+  const all = [qa1, ann, annSecond, bob, orphan]
+
+  it("keeps every stand when no owner or all owners is picked", () => {
+    expect(filterByOwner(all, undefined)).toEqual(all)
+    expect(filterByOwner(all, "all")).toEqual(all)
+  })
+
+  it("narrows personal stands to the owner, ignoring case, and keeps shared stands", () => {
+    expect(filterByOwner(all, "ann@example.org")).toEqual([qa1, ann, annSecond])
+  })
+
+  it("selects personal stands without an owner by the none value", () => {
+    expect(filterByOwner(all, NO_OWNER)).toEqual([qa1, orphan])
+  })
+
+  it("summarizes personal stands per owner, largest memory first", () => {
+    expect(summarizeOwners(all, { "dev-ann": 10.5, "dev-ann-2": 5.25, "dev-bob": 20 })).toEqual([
+      { value: "bob@example.org", standCount: 1, memoryGib: 20 },
+      { value: "ann@example.org", standCount: 2, memoryGib: 15.75 },
+      { value: NO_OWNER, standCount: 1, memoryGib: 0 }
+    ])
   })
 })
