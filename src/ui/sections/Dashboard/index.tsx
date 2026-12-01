@@ -13,8 +13,9 @@ import { ClusterSummary } from "./ClusterSummary"
 import { DashboardFilters } from "./Filters"
 import { StandSwitcher } from "./StandSwitcher"
 import { StandView } from "./StandView"
-import { isPersonalStand, isStandFreeFor, selectStand } from "./standSelection"
+import { filterByOwner, isPersonalStand, isStandFreeFor, selectStand, summarizeOwners } from "./standSelection"
 import style from "./style.module.scss"
+import { useClusterResources } from "./useClusterResources"
 
 import type { DashboardRepositoryItem, DashboardStandItem } from "@/app/backend/dashboard/interface"
 import type { NextPage } from "next"
@@ -27,6 +28,7 @@ const DashboardPage: NextPage = () => {
   const failureToast = useFailureToast()
   const { user } = useContext(LoginContext)
   const [booking, setBooking] = useState<Array<DashboardStandItem>>([])
+  const clusterResources = useClusterResources()
 
   const updateInterval = useRef<NodeJS.Timeout | null>(null)
 
@@ -85,6 +87,9 @@ const DashboardPage: NextPage = () => {
   const getRequestedStand = (): string | undefined =>
     typeof router.query.stand === "string" ? router.query.stand : undefined
 
+  const getRequestedOwner = (): string | undefined =>
+    typeof router.query.owner === "string" ? router.query.owner : undefined
+
   const handleSelectStand = (name: string) => {
     router.push({ query: { ...router.query, stand: name } }, undefined, { shallow: true })
   }
@@ -100,10 +105,11 @@ const DashboardPage: NextPage = () => {
     )
   }
 
-  const stands = [
-    ...booking.filter(stand => !isPersonalStand(stand)),
-    ...booking.filter(stand => isPersonalStand(stand))
-  ]
+  const standMemory = clusterResources?.stand_memory_requested_gib || {}
+  const stands = filterByOwner(
+    [...booking.filter(stand => !isPersonalStand(stand)), ...booking.filter(stand => isPersonalStand(stand))],
+    getRequestedOwner()
+  )
   const selectedStand = selectStand(stands, getRequestedStand())
   const componentsFilter = getComponentsFilter()
   const highlightedNames = stands.filter(stand => isStandFreeFor(stand, componentsFilter)).map(stand => stand.name)
@@ -115,16 +121,17 @@ const DashboardPage: NextPage = () => {
       </Head>
 
       <SectionWrapper title="Dashboard" description={user?.namespace.name}>
-        <ClusterSummary />
+        <ClusterSummary resources={clusterResources} />
 
         <StandSwitcher
           stands={stands}
           selectedName={selectedStand?.name}
           highlightedNames={highlightedNames}
+          memoryByStand={standMemory}
           onSelect={handleSelectStand}
         />
 
-        <DashboardFilters items={booking} />
+        <DashboardFilters items={booking} owners={summarizeOwners(booking, standMemory)} />
 
         {selectedStand && (
           <div className={style.selectedStand}>

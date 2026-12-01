@@ -4,6 +4,7 @@ import { DB } from "@/app/database"
 import { ScaleAction, StandAccess, StandRuntimeState, WorkloadKind } from "@/interfaces/stand-control.interface"
 import { StandKind } from "@/interfaces/stand.interface"
 
+import { NODE_TAINT_EFFECTS, nodesFromResults, standMemoryByNamespace, sumSchedulable } from "./cluster-nodes"
 import { ClusterErrorReason, ClusterRequestError, isForbidden } from "./http"
 
 import type { ClusterWorkload, StandClusterClient } from "./cluster.client"
@@ -76,10 +77,11 @@ const cpuUsed = (namespace?: string): string =>
 const memoryUsed = (namespace?: string): string =>
   `sum(container_memory_working_set_bytes{${namespaceScope(namespace)}container!=""})`
 
-const liveRequests = (resource: string, namespace?: string): string => {
+const liveRequests = (resource: string, namespace?: string, groupBy?: string): string => {
   const scope = namespaceScope(namespace)
+  const grouping = groupBy ? ` by (${groupBy})` : ""
 
-  return `sum(kube_pod_container_resource_requests{${scope}resource="${resource}"} * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{${scope}phase=~"Pending|Running"}) == 1))`
+  return `sum${grouping}(kube_pod_container_resource_requests{${scope}resource="${resource}"} * on (namespace, pod) group_left () (max by (namespace, pod) (kube_pod_status_phase{${scope}phase=~"Pending|Running"}) == 1))`
 }
 
 const standResourceQueries = (namespace: string): Array<ResourceQuery<StandResources>> => [
@@ -128,6 +130,17 @@ const CLUSTER_RESOURCE_QUERIES: Array<ResourceQuery<ClusterResources>> = [
   }
 ]
 
+const NODE_QUERIES = {
+  cpuAllocatable: 'sum by (node) (kube_node_status_allocatable{resource="cpu"})',
+  cpuRequested: liveRequests("cpu", undefined, "node"),
+  memoryAllocatable: 'sum by (node) (kube_node_status_allocatable{resource="memory"})',
+  memoryRequested: liveRequests("memory", undefined, "node"),
+  taints: `kube_node_spec_taint{effect=~"${NODE_TAINT_EFFECTS}"}`,
+  cordoned: "kube_node_spec_unschedulable"
+} as const
+
+const STAND_MEMORY_QUERY = liveRequests("memory", undefined, "namespace")
+
 const roundedValue = (samples: Array<PrometheusSample>, divisor: number): number =>
   Math.round(((samples[0]?.value || 0) / divisor) * VALUE_PRECISION) / VALUE_PRECISION
 
@@ -173,10 +186,41 @@ export class StandControlService {
   }
 
   public async getClusterResources(): Promise<ClusterResourcesResponse> {
-    const results = await Promise.all(CLUSTER_RESOURCE_QUERIES.map(query => this.deps.metrics.query(query.promql)))
+    const query = (promql: string) => this.deps.metrics.query(promql)
+    const [results, cpuAllocatable, cpuRequested, memoryAllocatable, memoryRequested, taints, cordoned, standMemory] =
+      await Promise.all([
+        Promise.all(CLUSTER_RESOURCE_QUERIES.map(item => query(item.promql))),
+        query(NODE_QUERIES.cpuAllocatable),
+        query(NODE_QUERIES.cpuRequested),
+        query(NODE_QUERIES.memoryAllocatable),
+        query(NODE_QUERIES.memoryRequested),
+        query(NODE_QUERIES.taints),
+        query(NODE_QUERIES.cordoned),
+        query(STAND_MEMORY_QUERY)
+      ])
     const warnings: Array<string> = []
+    const resources = resourcesOf(CLUSTER_RESOURCE_QUERIES, results, warnings)
 
-    return { ...resourcesOf(CLUSTER_RESOURCE_QUERIES, results, warnings), warnings }
+    const nodesResult = nodesFromResults({
+      cpuAllocatable,
+      cpuRequested,
+      memoryAllocatable,
+      memoryRequested,
+      taints,
+      cordoned
+    })
+    if (nodesResult instanceof Error) warnings.push(`Prometheus nodes: ${nodesResult.message}`)
+    if (standMemory instanceof Error) warnings.push(`Prometheus stand memory: ${standMemory.message}`)
+
+    const nodes = nodesResult instanceof Error ? [] : nodesResult
+
+    return {
+      ...resources,
+      ...(nodes.length && sumSchedulable(nodes)),
+      nodes,
+      stand_memory_requested_gib: standMemory instanceof Error ? {} : standMemoryByNamespace(standMemory),
+      warnings
+    }
   }
 
   public async getState(stand: StandAttributes, user: BaseUserResponse): Promise<ControlResult<StandStateResponse>> {
