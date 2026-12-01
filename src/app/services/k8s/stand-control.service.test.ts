@@ -562,6 +562,8 @@ describe("Stand control", () => {
         memory_used_gib: 28.25,
         memory_requested_gib: 36.5,
         memory_allocatable_gib: 96,
+        nodes: [],
+        stand_memory_requested_gib: {},
         warnings: []
       })
       expect(prometheus.received.map(request => request.query.get("query"))).toEqual(
@@ -591,7 +593,71 @@ describe("Stand control", () => {
         expect.stringContaining("Prometheus cluster CPU allocatable"),
         expect.stringContaining("Prometheus cluster memory used"),
         expect.stringContaining("Prometheus cluster memory requested"),
-        expect.stringContaining("Prometheus cluster memory allocatable")
+        expect.stringContaining("Prometheus cluster memory allocatable"),
+        expect.stringContaining("Prometheus nodes"),
+        expect.stringContaining("Prometheus stand memory")
+      ])
+      expect(result.nodes).toEqual([])
+    })
+
+    it("counts requests and allocatable over schedulable nodes and lists every node", async () => {
+      prometheus.routes.set(routeKey("GET", "/api/v1/query"), request => {
+        const query = request.query.get("query") || ""
+        const vector = (result: Array<{ labels: Record<string, string>; value: number }>) => ({
+          status: 200,
+          body: {
+            status: "success",
+            data: {
+              resultType: "vector",
+              result: result.map(item => ({ metric: item.labels, value: [0, String(item.value)] }))
+            }
+          }
+        })
+
+        if (query.startsWith("kube_node_spec_taint"))
+          return vector([
+            { labels: { node: "cp-1", key: "node-role.kubernetes.io/control-plane", effect: "NoSchedule" }, value: 1 }
+          ])
+        if (query === "kube_node_spec_unschedulable") return vector([{ labels: { node: "worker-1" }, value: 0 }])
+        if (query.startsWith('sum by (node) (kube_node_status_allocatable{resource="cpu"}'))
+          return vector([
+            { labels: { node: "cp-1" }, value: 11 },
+            { labels: { node: "worker-1" }, value: 63 }
+          ])
+        if (query.startsWith('sum by (node) (kube_node_status_allocatable{resource="memory"}'))
+          return vector([
+            { labels: { node: "cp-1" }, value: 43 * GIB },
+            { labels: { node: "worker-1" }, value: 119 * GIB }
+          ])
+        if (query.startsWith('sum by (node)(kube_pod_container_resource_requests{resource="cpu"'))
+          return vector([
+            { labels: { node: "cp-1" }, value: 2 },
+            { labels: { node: "worker-1" }, value: 27 }
+          ])
+        if (query.startsWith('sum by (node)(kube_pod_container_resource_requests{resource="memory"'))
+          return vector([
+            { labels: { node: "cp-1" }, value: 4 * GIB },
+            { labels: { node: "worker-1" }, value: 118 * GIB }
+          ])
+        if (query.startsWith("sum by (namespace)("))
+          return vector([{ labels: { namespace: "dev-ann" }, value: 15.8 * GIB }])
+
+        return vector([{ labels: {}, value: 1 }])
+      })
+
+      const result = await serviceWith().getClusterResources()
+
+      expect(result).toMatchObject({
+        cpu_requested_cores: 27,
+        cpu_allocatable_cores: 63,
+        memory_requested_gib: 118,
+        memory_allocatable_gib: 119,
+        stand_memory_requested_gib: { "dev-ann": 15.8 },
+        warnings: []
+      })
+      expect(result.nodes).toEqual([
+        expect.objectContaining({ name: "cp-1", is_schedulable: false, memory_requested_gib: 4 }),
+        expect.objectContaining({ name: "worker-1", is_schedulable: true, memory_requested_gib: 118 })
       ])
     })
   })
