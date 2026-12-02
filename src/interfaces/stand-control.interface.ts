@@ -71,6 +71,17 @@ export interface ClusterNode {
   memory_allocatable_gib: number
 }
 
+export interface ClusterHistoryPoint {
+  time: number
+  value: number
+}
+
+export interface ClusterHistoryResponse {
+  cpu_used_percent: Array<ClusterHistoryPoint>
+  memory_used_percent: Array<ClusterHistoryPoint>
+  warnings: Array<string>
+}
+
 export interface ClusterResourcesResponse extends ClusterResources {
   nodes: Array<ClusterNode>
   stand_memory_requested_gib: Record<string, number>

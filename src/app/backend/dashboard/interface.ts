@@ -1,3 +1,4 @@
+import type { StandRuntimeState } from "@/interfaces/stand-control.interface"
 import type { StandKind, StandSource } from "@/interfaces/stand.interface"
 
 export interface Dashboard {
@@ -11,6 +12,8 @@ export interface DashboardStandItem {
   source: StandSource
   kind: StandKind
   owner: string | null
+  runtime_state: StandRuntimeState | null
+  runtime_state_synced_at: Date | null
   repositories: Array<DashboardRepositoryItem>
 }
 

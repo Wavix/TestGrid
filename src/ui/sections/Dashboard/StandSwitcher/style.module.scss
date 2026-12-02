@@ -1,41 +1,59 @@
 @use "src/styles/palette.module.scss" as *;
 
-@function tint($color, $percent) {
-  @return color-mix(in srgb, #{$color} #{$percent}, transparent);
-}
-
 .switcher {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
-.chip {
+.title {
+  color: $text;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.count {
+  color: $muted-text;
+  font-size: 12px;
+}
+
+.select {
+  width: 460px;
+  max-width: 100%;
+
+  > div:first-of-type {
+    min-height: 36px;
+    border-color: $form-outline;
+    background-color: transparent;
+
+    &:focus-within {
+      border-color: $tiffany-blue;
+      box-shadow: 0 0 0 1px $tiffany-blue;
+    }
+  }
+
+  :global(.dropdown__single-value) {
+    color: $text;
+  }
+
+  :global(.dropdown__menu-list) {
+    max-height: 420px;
+  }
+}
+
+.option {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid $split-line;
-  border-radius: 16px;
-  background: $dark;
   color: $text;
   font-size: 13px;
-  cursor: pointer;
+}
 
-  &:hover {
-    background: $hover;
-  }
-
-  &.highlighted {
-    border-color: $green;
-    background: tint($green, 12%);
-  }
-
-  &.selected {
-    border-color: $primary;
-    box-shadow: 0 0 0 1px $primary;
-  }
+.highlighted .name {
+  color: $green;
 }
 
 .name {
@@ -46,6 +64,14 @@
 .free {
   color: $muted-text;
   font-size: 12px;
+}
+
+.match {
+  padding: 0 6px;
+  border: 1px solid $green;
+  border-radius: 6px;
+  color: $green;
+  font-size: 10px;
 }
 
 .dot {

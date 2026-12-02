@@ -3,7 +3,6 @@ import { NextResponse } from "next/server"
 
 import { BookingService } from "@/app/services/booking.service"
 import { DashboardService } from "@/app/services/dashboard.service"
-import { syncK8sStands } from "@/app/services/k8s/sync-stands"
 import { LastBranchService } from "@/app/services/last-branch.service"
 import { NamespaceService } from "@/app/services/namespace.service"
 import { RepositoryService } from "@/app/services/repository.service"
@@ -31,8 +30,6 @@ const getStandsDashboard = async (request: Request): Promise<NextResponse<Dashbo
     const namespace = await namepsaceService.findNamespaceById(user.namespace.id)
     if (namespace instanceof Error)
       return NextResponse.json({ error: namespace.message }, { status: httpStatus.NOT_FOUND })
-
-    await syncK8sStands(namespace)
 
     const stands = await standService.findStandsByNamespaceId(namespace.id)
     if (stands instanceof Error) return NextResponse.json({ error: stands.message }, { status: httpStatus.BAD_REQUEST })

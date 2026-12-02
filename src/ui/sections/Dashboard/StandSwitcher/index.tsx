@@ -1,10 +1,7 @@
 import classNames from "classnames"
+import ReactSelect from "react-select"
 
 import { freeModulesCount, isPersonalStand } from "../standSelection"
-import { useStandState } from "../useStandState"
-
-import { StandAccess } from "@/interfaces/stand-control.interface"
-import { StandSource } from "@/interfaces/stand.interface"
 
 import style from "./style.module.scss"
 
@@ -19,47 +16,53 @@ interface Props {
   onSelect: (name: string) => void
 }
 
-interface ChipProps {
+interface StandOption {
+  value: string
   stand: DashboardStandItem
-  isSelected: boolean
   isHighlighted: boolean
   memoryGib: number | undefined
-  onSelect: (name: string) => void
 }
 
-const CHIP_STATE_REFRESH_MS = 30_000
+const StandLabel: FC<StandOption> = ({ stand, isHighlighted, memoryGib }) => (
+  <span className={classNames(style.option, { [style.highlighted]: isHighlighted })}>
+    <span
+      className={classNames(style.dot, stand.runtime_state && style[stand.runtime_state])}
+      title={
+        stand.runtime_state_synced_at
+          ? `Checked ${new Date(stand.runtime_state_synced_at).toLocaleTimeString()}`
+          : undefined
+      }
+    />
+    <span className={style.name}>{stand.name.toUpperCase()}</span>
+    {!isPersonalStand(stand) && <span className={style.free}>{freeModulesCount(stand)} free</span>}
+    {isPersonalStand(stand) && memoryGib !== undefined && <span className={style.free}>{memoryGib} GiB</span>}
+    {isHighlighted && <span className={style.match}>matches filter</span>}
+  </span>
+)
 
-const StandChip: FC<ChipProps> = ({ stand, isSelected, isHighlighted, memoryGib, onSelect }) => {
-  const { state, error } = useStandState(stand.id, stand.source === StandSource.K8s, CHIP_STATE_REFRESH_MS)
-  const isStateUnknown = !!error || state?.access === StandAccess.Forbidden
-  const dotState = isStateUnknown ? null : state?.state
+export const StandSwitcher: FC<Props> = ({ stands, selectedName, highlightedNames, memoryByStand, onSelect }) => {
+  const options: Array<StandOption> = stands.map(stand => ({
+    value: stand.name,
+    stand,
+    isHighlighted: highlightedNames.includes(stand.name),
+    memoryGib: memoryByStand[stand.name]
+  }))
 
   return (
-    <button
-      type="button"
-      data-id={`dashboard.standChip.${stand.name}`}
-      className={classNames(style.chip, { [style.selected]: isSelected, [style.highlighted]: isHighlighted })}
-      onClick={() => onSelect(stand.name)}
-    >
-      <span className={classNames(style.dot, dotState && style[dotState])} />
-      <span className={style.name}>{stand.name.toUpperCase()}</span>
-      {!isPersonalStand(stand) && <span className={style.free}>{freeModulesCount(stand)} free</span>}
-      {isPersonalStand(stand) && memoryGib !== undefined && <span className={style.free}>{memoryGib} GiB</span>}
-    </button>
+    <div className={style.switcher} data-id="dashboard.standSwitcher">
+      <span className={style.title}>Stand</span>
+      <ReactSelect<StandOption>
+        className={style.select}
+        classNamePrefix="dropdown"
+        options={options}
+        value={options.find(option => option.value === selectedName) || null}
+        formatOptionLabel={option => <StandLabel {...option} />}
+        getOptionLabel={option => option.value}
+        onChange={option => option && onSelect(option.value)}
+        isSearchable
+        placeholder="Select a stand"
+      />
+      <span className={style.count}>{stands.length} stands</span>
+    </div>
   )
 }
-
-export const StandSwitcher: FC<Props> = ({ stands, selectedName, highlightedNames, memoryByStand, onSelect }) => (
-  <div className={style.switcher}>
-    {stands.map(stand => (
-      <StandChip
-        key={stand.name}
-        stand={stand}
-        isSelected={stand.name === selectedName}
-        isHighlighted={highlightedNames.includes(stand.name)}
-        memoryGib={memoryByStand[stand.name]}
-        onSelect={onSelect}
-      />
-    ))}
-  </div>
-)

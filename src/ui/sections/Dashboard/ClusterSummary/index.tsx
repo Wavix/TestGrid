@@ -1,82 +1,161 @@
+import { CategoryScale, Chart as ChartJS, Filler, LinearScale, LineElement, PointElement, Tooltip } from "chart.js"
 import classNames from "classnames"
+import { useContext, useMemo } from "react"
+import { Line } from "react-chartjs-2"
+
+import { useClusterHistory } from "../useClusterHistory"
+
+import { ThemeContext } from "@/ui/ThemeContext"
 
 import style from "./style.module.scss"
 
-import type { ClusterNode, ClusterResourcesResponse } from "@/interfaces/stand-control.interface"
+import type { ClusterHistoryPoint, ClusterResourcesResponse } from "@/interfaces/stand-control.interface"
+import type { ChartOptions } from "chart.js"
 import type { FC } from "react"
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip)
 
 interface Props {
   resources: ClusterResourcesResponse | null
 }
 
-const NOT_AVAILABLE = "n/a"
-const HIGH_LOAD_PERCENT = 90
+interface LoadCardProps {
+  label: string
+  used: number | null
+  requested: number | null
+  total: number | null
+  unit: string
+  history: Array<ClusterHistoryPoint>
+}
+
+enum Level {
+  Normal = "normal",
+  Warning = "warning",
+  High = "high"
+}
+
 const PERCENT = 100
+const WARNING_PERCENT = 70
+const HIGH_PERCENT = 90
+const NOT_AVAILABLE = "n/a"
+const SECONDS_TO_MS = 1000
 
-const formatValue = (value: number | null): string => (value === null ? NOT_AVAILABLE : String(value))
+const LEVEL_COLOR_VARIABLE: Record<Level, string> = {
+  [Level.Normal]: "--tg-success",
+  [Level.Warning]: "--tg-warning",
+  [Level.High]: "--tg-danger"
+}
 
-const memoryPercent = (node: ClusterNode): number =>
-  node.memory_allocatable_gib ? Math.round((node.memory_requested_gib / node.memory_allocatable_gib) * PERCENT) : 0
+const percentOf = (value: number | null, total: number | null): number | null =>
+  value === null || !total ? null : Math.round((value / total) * PERCENT)
 
-const NodeRow: FC<{ node: ClusterNode }> = ({ node }) => {
-  const percent = memoryPercent(node)
+const levelOf = (percent: number | null): Level => {
+  if (percent !== null && percent >= HIGH_PERCENT) return Level.High
+  if (percent !== null && percent >= WARNING_PERCENT) return Level.Warning
+
+  return Level.Normal
+}
+
+const cssColor = (variable: string): string =>
+  getComputedStyle(document.documentElement).getPropertyValue(variable).trim()
+
+const timeLabel = (seconds: number): string =>
+  new Date(seconds * SECONDS_TO_MS).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+
+const CHART_OPTIONS: ChartOptions<"line"> = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: false,
+  interaction: { mode: "index", intersect: false },
+  scales: {
+    x: { display: false },
+    y: { display: false, min: 0, max: PERCENT }
+  },
+  plugins: {
+    legend: { display: false },
+    tooltip: {
+      displayColors: false,
+      callbacks: { label: item => `${item.dataset.label}: ${item.formattedValue}%` }
+    }
+  },
+  elements: { point: { radius: 0, hoverRadius: 3 }, line: { borderWidth: 1.5, tension: 0.3 } }
+}
+
+const LoadCard: FC<LoadCardProps> = ({ label, used, requested, total, unit, history }) => {
+  const { theme } = useContext(ThemeContext)
+  const usedPercent = percentOf(used, total)
+  const requestedPercent = percentOf(requested, total)
+  const level = levelOf(usedPercent)
+
+  const data = useMemo(() => {
+    const color = cssColor(LEVEL_COLOR_VARIABLE[level])
+    const muted = cssColor("--tg-muted-foreground")
+
+    return {
+      labels: history.map(point => timeLabel(point.time)),
+      datasets: [
+        {
+          label: "Used",
+          data: history.map(point => point.value),
+          borderColor: color,
+          backgroundColor: `color-mix(in srgb, ${color} 18%, transparent)`,
+          fill: true
+        },
+        {
+          label: "Requested",
+          data: history.map(() => requestedPercent),
+          borderColor: muted,
+          borderDash: [4, 4],
+          borderWidth: 1,
+          fill: false
+        }
+      ]
+    }
+  }, [history, level, requestedPercent, theme])
 
   return (
-    <span
-      className={classNames(style.node, {
-        [style.unschedulable]: !node.is_schedulable,
-        [style.high]: node.is_schedulable && percent >= HIGH_LOAD_PERCENT
-      })}
-      title={node.taints.join(", ")}
-      data-id={`dashboard.clusterNode.${node.name}`}
-    >
-      <b>{node.name}</b>
-      {node.is_schedulable ? (
-        <>
-          memory {node.memory_requested_gib} / {node.memory_allocatable_gib} GiB ({percent}%), CPU{" "}
-          {node.cpu_requested_cores} / {node.cpu_allocatable_cores} cores
-        </>
-      ) : (
-        <>not schedulable ({node.taints.join(", ") || "cordoned"})</>
-      )}
-    </span>
+    <div className={style.card} data-id={`dashboard.clusterLoad.${label.toLowerCase()}`}>
+      <div className={style.header}>
+        <span className={style.label}>{label}</span>
+        <span className={classNames(style.percent, style[level])}>
+          {usedPercent === null ? NOT_AVAILABLE : `${usedPercent}%`}
+        </span>
+        <span className={style.details}>
+          {used ?? NOT_AVAILABLE} / {total ?? NOT_AVAILABLE} {unit}
+          {requestedPercent !== null && ` · requested ${requestedPercent}%`}
+        </span>
+        <span className={style.window}>1h</span>
+      </div>
+      <div className={style.chart}>
+        <Line data={data} options={CHART_OPTIONS} />
+      </div>
+    </div>
   )
 }
 
 export const ClusterSummary: FC<Props> = ({ resources }) => {
+  const history = useClusterHistory()
+
   if (!resources) return null
 
   return (
-    <div className={style.clusterSummary}>
-      <div className={style.totals}>
-        <span className={style.title}>Cluster</span>
-        <span>
-          CPU used <b>{formatValue(resources.cpu_used_cores)} cores</b>
-        </span>
-        <span>
-          CPU requested{" "}
-          <b>
-            {formatValue(resources.cpu_requested_cores)} / {formatValue(resources.cpu_allocatable_cores)} cores
-          </b>
-        </span>
-        <span>
-          memory used <b>{formatValue(resources.memory_used_gib)} GiB</b>
-        </span>
-        <span>
-          memory requested{" "}
-          <b>
-            {formatValue(resources.memory_requested_gib)} / {formatValue(resources.memory_allocatable_gib)} GiB
-          </b>
-        </span>
-        {resources.nodes.length > 0 && <span className={style.scope}>requests count schedulable nodes only</span>}
-      </div>
-      {resources.nodes.length > 0 && (
-        <div className={style.nodes}>
-          {resources.nodes.map(node => (
-            <NodeRow key={node.name} node={node} />
-          ))}
-        </div>
-      )}
-    </div>
+    <section className={style.clusterSummary}>
+      <LoadCard
+        label="CPU"
+        used={resources.cpu_used_cores}
+        requested={resources.cpu_requested_cores}
+        total={resources.cpu_allocatable_cores}
+        unit="cores"
+        history={history?.cpu_used_percent || []}
+      />
+      <LoadCard
+        label="MEM"
+        used={resources.memory_used_gib}
+        requested={resources.memory_requested_gib}
+        total={resources.memory_allocatable_gib}
+        unit="GiB"
+        history={history?.memory_used_percent || []}
+      />
+    </section>
   )
 }

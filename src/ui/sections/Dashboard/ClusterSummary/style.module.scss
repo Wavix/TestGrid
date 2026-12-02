@@ -1,55 +1,67 @@
 @use "src/styles/palette.module.scss" as *;
 
 .clusterSummary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.card {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-bottom: 12px;
-  color: $muted-text;
-  font-size: 13px;
-
-  b {
-    color: $text;
-    font-weight: 500;
-  }
+  padding: 10px 14px 6px;
+  border: 1px solid $split-line;
+  border-radius: 10px;
+  background: $dark;
 }
 
-.totals {
+.header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
 }
 
-.title {
+.label {
   color: $text;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
-.scope {
-  font-size: 12px;
-  font-style: italic;
-}
+.percent {
+  font-size: 18px;
+  font-weight: 600;
 
-.nodes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  font-size: 12px;
-}
+  &.normal {
+    color: $green;
+  }
 
-.node {
-  display: inline-flex;
-  gap: 6px;
+  &.warning {
+    color: $yellow;
+  }
 
-  &.high b {
+  &.high {
     color: $red;
   }
+}
 
-  &.unschedulable {
-    opacity: 0.6;
-  }
+.details {
+  overflow: hidden;
+  color: $muted-text;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.window {
+  margin-left: auto;
+  color: $muted-text;
+  font-size: 11px;
+}
+
+.chart {
+  position: relative;
+  height: 48px;
 }
