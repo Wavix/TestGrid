@@ -16,6 +16,7 @@ export interface ClusterStand {
 
 export interface ClusterClient {
   listStands(): Promise<Array<ClusterStand> | Error>
+  listWorkloads(namespace: string): Promise<Array<ClusterWorkload> | Error>
 }
 
 export interface ClusterWorkload {

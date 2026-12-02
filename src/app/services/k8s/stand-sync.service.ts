@@ -3,6 +3,8 @@ import { Op } from "sequelize"
 import { DB } from "@/app/database"
 import { StandSource } from "@/interfaces/stand.interface"
 
+import { runtimeStateOf } from "./runtime-state"
+
 import type { ClusterClient } from "./cluster.client"
 
 export class StandSyncService {
@@ -49,5 +51,22 @@ export class StandSyncService {
     } catch (e) {
       return e as Error
     }
+  }
+
+  public async syncRuntimeStates(namespaceId: number): Promise<Array<Error>> {
+    const stands = await DB.models.Stand.findAll({ where: { namespace_id: namespaceId, source: StandSource.K8s } })
+
+    const results = await Promise.all(
+      stands.map(async stand => {
+        const workloads = await this.clusterClient.listWorkloads(stand.name)
+        if (workloads instanceof Error) return new Error(`${stand.name}: ${workloads.message}`)
+
+        await stand.update({ runtime_state: runtimeStateOf(workloads), runtime_state_synced_at: new Date() })
+
+        return null
+      })
+    )
+
+    return results.filter(result => result instanceof Error)
   }
 }

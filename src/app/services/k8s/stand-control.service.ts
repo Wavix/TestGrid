@@ -1,17 +1,20 @@
 import httpStatus from "http-status"
 
 import { DB } from "@/app/database"
-import { ScaleAction, StandAccess, StandRuntimeState, WorkloadKind } from "@/interfaces/stand-control.interface"
+import { ScaleAction, StandAccess, WorkloadKind } from "@/interfaces/stand-control.interface"
 import { StandKind } from "@/interfaces/stand.interface"
 
 import { NODE_TAINT_EFFECTS, nodesFromResults, standMemoryByNamespace, sumSchedulable } from "./cluster-nodes"
 import { ClusterErrorReason, ClusterRequestError, isForbidden } from "./http"
+import { runtimeStateOf } from "./runtime-state"
 
 import type { ClusterWorkload, StandClusterClient } from "./cluster.client"
-import type { MetricsClient, PrometheusSample } from "./prometheus.client"
+import type { MetricsClient, PrometheusSample, PrometheusSeries } from "./prometheus.client"
 import type { StandAttributes } from "@/app/database/interfaces/stand.interface"
 import type { BaseUserResponse } from "@/interfaces/auth.interface"
 import type {
+  ClusterHistoryPoint,
+  ClusterHistoryResponse,
   ClusterResources,
   ClusterResourcesResponse,
   DeleteStandResponse,
@@ -130,6 +133,20 @@ const CLUSTER_RESOURCE_QUERIES: Array<ResourceQuery<ClusterResources>> = [
   }
 ]
 
+const HISTORY_WINDOW_MS = 60 * 60 * 1000
+const HISTORY_STEP_SECONDS = 60
+
+const HISTORY_QUERIES = {
+  cpu: `100 * ${cpuUsed()} / sum(kube_node_status_allocatable{resource="cpu"})`,
+  memory: `100 * ${memoryUsed()} / sum(kube_node_status_allocatable{resource="memory"})`
+}
+
+const historyPoints = (series: Array<PrometheusSeries>): Array<ClusterHistoryPoint> =>
+  (series[0]?.points || []).map(([time, value]) => ({
+    time,
+    value: Math.round(value * VALUE_PRECISION) / VALUE_PRECISION
+  }))
+
 const NODE_QUERIES = {
   cpuAllocatable: 'sum by (node) (kube_node_status_allocatable{resource="cpu"})',
   cpuRequested: liveRequests("cpu", undefined, "node"),
@@ -157,14 +174,6 @@ const resourcesOf = <T>(
   }, {} as T)
 
 const isSameWorkload = (a: WorkloadRef, b: WorkloadRef): boolean => a.kind === b.kind && a.name === b.name
-
-const runtimeStateOf = (workloads: Array<ClusterWorkload>): StandRuntimeState => {
-  if (!workloads.length) return StandRuntimeState.Degraded
-  if (workloads.every(workload => workload.desired === 0)) return StandRuntimeState.Stopped
-  if (workloads.some(workload => workload.ready < workload.desired)) return StandRuntimeState.Degraded
-
-  return StandRuntimeState.Running
-}
 
 export class StandControlService {
   private readonly deps: StandControlDependencies
@@ -219,6 +228,24 @@ export class StandControlService {
       ...(nodes.length && sumSchedulable(nodes)),
       nodes,
       stand_memory_requested_gib: standMemory instanceof Error ? {} : standMemoryByNamespace(standMemory),
+      warnings
+    }
+  }
+
+  public async getClusterHistory(now = new Date()): Promise<ClusterHistoryResponse> {
+    const window = { start: new Date(now.getTime() - HISTORY_WINDOW_MS), end: now, stepSeconds: HISTORY_STEP_SECONDS }
+    const [cpu, memory] = await Promise.all([
+      this.deps.metrics.queryRange(HISTORY_QUERIES.cpu, window),
+      this.deps.metrics.queryRange(HISTORY_QUERIES.memory, window)
+    ])
+    const warnings: Array<string> = []
+
+    if (cpu instanceof Error) warnings.push(`Prometheus CPU history: ${cpu.message}`)
+    if (memory instanceof Error) warnings.push(`Prometheus memory history: ${memory.message}`)
+
+    return {
+      cpu_used_percent: cpu instanceof Error ? [] : historyPoints(cpu),
+      memory_used_percent: memory instanceof Error ? [] : historyPoints(memory),
       warnings
     }
   }

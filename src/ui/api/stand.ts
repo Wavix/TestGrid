@@ -1,6 +1,7 @@
 import { getAuthToken } from "./helpers"
 
 import type {
+  ClusterHistoryResponse,
   ClusterResourcesResponse,
   ScaleRequestBody,
   ScaleResponse,
@@ -23,6 +24,14 @@ export const getClusterResources = async (): Promise<Partial<ClusterResourcesRes
   })
 
   return readJson<ClusterResourcesResponse>(response)
+}
+
+export const getClusterHistory = async (): Promise<Partial<ClusterHistoryResponse> & ApiResponseError> => {
+  const response = await fetch("/backend/cluster/history", {
+    headers: { Authorization: getAuthToken() }
+  })
+
+  return readJson<ClusterHistoryResponse>(response)
 }
 
 export const getStandState = async (standId: number): Promise<Partial<StandStateResponse> & ApiResponseError> => {

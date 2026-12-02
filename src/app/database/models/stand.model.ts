@@ -44,6 +44,14 @@ export const Stand = (sequelize: Sequelize.Sequelize, DataTypes: typeof Sequeliz
       owner: {
         type: DataTypes.STRING,
         allowNull: true
+      },
+      runtime_state: {
+        type: DataTypes.STRING,
+        allowNull: true
+      },
+      runtime_state_synced_at: {
+        type: DataTypes.DATE,
+        allowNull: true
       }
     },
     {

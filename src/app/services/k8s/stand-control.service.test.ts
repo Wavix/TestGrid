@@ -51,7 +51,9 @@ const standNamed = (name: string, kind: StandKind, standOwner: string | null = n
   is_smoke_test: false,
   source: StandSource.K8s,
   kind,
-  owner: standOwner
+  owner: standOwner,
+  runtime_state: null,
+  runtime_state_synced_at: null
 })
 
 const qa1 = standNamed("qa1", StandKind.Permanent)
@@ -574,6 +576,62 @@ describe("Stand control", () => {
           'sum(container_memory_working_set_bytes{container!=""})'
         ])
       )
+    })
+
+    it("returns the last hour of CPU and memory load as percent of allocatable", async () => {
+      prometheus.routes.set(routeKey("GET", "/api/v1/query_range"), request => {
+        const isCpu = (request.query.get("query") || "").includes("container_cpu_usage_seconds_total")
+
+        return {
+          status: 200,
+          body: {
+            status: "success",
+            data: {
+              resultType: "matrix",
+              result: [
+                {
+                  metric: {},
+                  values: [
+                    [1000, isCpu ? "16.456" : "40"],
+                    [1060, isCpu ? "17.1" : "41.004"]
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      })
+
+      const result = await serviceWith().getClusterHistory(new Date(3_600_000))
+
+      expect(result).toEqual({
+        cpu_used_percent: [
+          { time: 1000, value: 16.46 },
+          { time: 1060, value: 17.1 }
+        ],
+        memory_used_percent: [
+          { time: 1000, value: 40 },
+          { time: 1060, value: 41 }
+        ],
+        warnings: []
+      })
+      const [request] = prometheus.received.filter(item => item.path === "/api/v1/query_range")
+      expect([request.query.get("start"), request.query.get("end"), request.query.get("step")]).toEqual([
+        "0",
+        "3600",
+        "60"
+      ])
+    })
+
+    it("returns empty history with warnings when Prometheus is down", async () => {
+      const result = await serviceWith().getClusterHistory()
+
+      expect(result.cpu_used_percent).toEqual([])
+      expect(result.memory_used_percent).toEqual([])
+      expect(result.warnings).toEqual([
+        expect.stringContaining("Prometheus CPU history"),
+        expect.stringContaining("Prometheus memory history")
+      ])
     })
 
     it("reports each missing cluster value when Prometheus is down", async () => {

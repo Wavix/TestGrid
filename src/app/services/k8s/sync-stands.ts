@@ -1,22 +1,30 @@
+import { DB } from "@/app/database"
 import { config } from "@/config"
 
 import { K8sClusterClient } from "./cluster.client"
 import { StandSyncService } from "./stand-sync.service"
 
-import type { NamespaceAttributes } from "@/app/database/interfaces/namespace.interface"
+const SYNC_INTERVAL_MS = 60_000
 
-const SYNC_INTERVAL_MS = 30_000
+const globalSync = globalThis as typeof globalThis & { k8sStandSyncTimer?: NodeJS.Timeout }
 
-let lastSyncAt = 0
+const syncOnce = async (standSyncService: StandSyncService): Promise<void> => {
+  const namespace = await DB.models.Namespace.findOne({ where: { name: config.k8s.testgridNamespace } })
+  if (!namespace) return
 
-export const syncK8sStands = async (namespace: NamespaceAttributes): Promise<void> => {
-  if (!config.k8s.enabled || namespace.name !== config.k8s.testgridNamespace) return
-  if (Date.now() - lastSyncAt < SYNC_INTERVAL_MS) return
+  const standsError = await standSyncService.syncNamespaceStands(namespace.id)
+  if (standsError) console.error(`Kubernetes stand sync failed: ${standsError.message}`)
 
-  lastSyncAt = Date.now()
+  const stateErrors = await standSyncService.syncRuntimeStates(namespace.id)
+  stateErrors.forEach(error => console.error(`Kubernetes stand state sync failed: ${error.message}`))
+}
+
+export const startK8sStandSync = (): void => {
+  if (!config.k8s.enabled || globalSync.k8sStandSyncTimer) return
 
   const standSyncService = new StandSyncService(new K8sClusterClient(config.k8s))
-  const result = await standSyncService.syncNamespaceStands(namespace.id)
+  const run = () => syncOnce(standSyncService).catch(e => console.error(`Kubernetes stand sync crashed: ${e}`))
 
-  if (result instanceof Error) console.error(`Kubernetes stand sync failed: ${result.message}`)
+  run()
+  globalSync.k8sStandSyncTimer = setInterval(run, SYNC_INTERVAL_MS)
 }

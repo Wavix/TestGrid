@@ -26,6 +26,8 @@ export class DashboardService {
         source: stand.source,
         kind: stand.kind,
         owner: stand.owner,
+        runtime_state: stand.runtime_state,
+        runtime_state_synced_at: stand.runtime_state_synced_at,
         repositories: repositories.map(repo => {
           const booking = standBooks.find(item => item.repository_id === repo.id)
 
