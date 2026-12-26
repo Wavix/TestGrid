@@ -15,6 +15,11 @@ import style from "./style.module.scss"
 
 import type { UserListItem } from "@/interfaces/auth.interface"
 
+interface SetupLink {
+  email: string
+  url: string
+}
+
 const TABLE_CSS = {
   "background": "transparent",
   "color": "var(--tg-foreground)",
@@ -46,6 +51,7 @@ const Admin = () => {
 
   const [isLoading, setLoading] = useState(false)
   const [users, setUsers] = useState<Array<UserListItem>>([])
+  const [setupLink, setSetupLink] = useState<SetupLink | null>(null)
 
   useEffect(() => {
     if (!currentUser?.is_admin) {
@@ -69,10 +75,19 @@ const Admin = () => {
     getUsersList(false)
   }
 
-  const onResetPassword = async (userId: number) => {
-    const response = await resetPassword(userId)
+  const onResetPassword = async (user: UserListItem) => {
+    const response = await resetPassword(user.id)
 
-    response.success ? successToast("Successfully reset password") : failureToast("Error while reset password")
+    if (response.error) {
+      failureToast(response.error)
+      return
+    }
+
+    setSetupLink({
+      email: user.email,
+      url: `${window.location.origin}/set-password#token=${response.setup_token}`
+    })
+    successToast("Successfully reset password")
   }
 
   const onUserRedirectHandler = (userId: number) => {
@@ -86,6 +101,14 @@ const Admin = () => {
       </Head>
       <SectionWrapper title="Admin" description={`User management area for ${currentUser?.namespace.name} namespace`}>
         <BookingFreeBranches />
+        {setupLink && (
+          <Card.Container gutterTop>
+            <div className={style.setupLink}>
+              <div>Send this link to {setupLink.email}. It sets the password and works for 24 hours:</div>
+              <code>{setupLink.url}</code>
+            </div>
+          </Card.Container>
+        )}
         <Card.Container gutterTop>
           {isLoading ? (
             <Stack padding={4} gap={1}>
@@ -147,7 +170,7 @@ const Admin = () => {
                         </Checkbox.Root>
                       </Table.Cell>
                       <Table.Cell>
-                        <Button unstyled className={style.resetButton} onClick={() => onResetPassword(item.id)}>
+                        <Button unstyled className={style.resetButton} onClick={() => onResetPassword(item)}>
                           Reset password
                         </Button>
                       </Table.Cell>

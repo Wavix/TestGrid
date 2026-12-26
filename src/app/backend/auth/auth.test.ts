@@ -1,3 +1,7 @@
+import jwt from "jsonwebtoken"
+
+import { DB } from "@/app/database"
+import { createSetupToken } from "@/app/services/setup-token"
 import { destroy } from "@/helpers/jest"
 import RequestHelper from "@/helpers/tests/request.helper"
 import User from "@/helpers/tests/user.helper"
@@ -56,32 +60,64 @@ describe("Backend auth", () => {
     expect(body.namespace.name).toBe(user.data.namespace?.name)
   })
 
-  it("Set password test", async () => {
-    const user = await new User().create({ email: "1@test.wavix", name: "1@test" })
-    if (!user.data) throw new Error()
+  describe("set password", () => {
+    let user: User
 
-    const payload = {
-      email: user.data.email,
-      password: "test"
-    }
+    beforeEach(async () => {
+      user = await new User().create({ email: "first-login@test.wavix", name: "First login" })
+    })
 
-    const requestHelper = new RequestHelper(user.token)
-    const request = requestHelper.postRequest(payload)
+    afterEach(async () => {
+      jest.useRealTimers()
+      await user.destroy()
+    })
 
-    const response = await setPassword(request)
+    const submit = (body: Record<string, unknown>) => setPassword(new RequestHelper().postRequest(body))
+    const storedPassword = async () => (await DB.models.User.findByPk(user.id))?.password
 
-    await user.destroy()
+    it("sets the first password with a setup token and logs the user in", async () => {
+      const response = await submit({ token: createSetupToken(user.id), password: "test-password" })
 
-    expect(response.status).toBe(200)
+      expect(response.status).toBe(200)
+      const { user: body } = await response.json()
+      expect(body.email).toBe("first-login@test.wavix")
+      expect(await storedPassword()).not.toBe("")
+      expect((await GET(new RequestHelper(body.token).getRequest().request)).status).toBe(200)
+    })
 
-    const { user: body } = await response.json()
+    it.each([
+      ["only an email", () => ({ email: "first-login@test.wavix" })],
+      ["a login token", () => ({ token: user.token })],
+      ["a token signed with another secret", () => ({ token: jwt.sign({ id: user.id }, "another secret") })],
+      ["a malformed token", () => ({ token: { id: user.id } })]
+    ])("answers 401 to %s and keeps the account without a password", async (_, body) => {
+      const response = await submit({ ...body(), password: "test-password" })
 
-    expect(body.name).toBe(user.data.name)
-    expect(body.email).toBe(user.data.email)
-    expect(body.is_admin).toBe(user.data.is_admin)
+      expect(response.status).toBe(401)
+      expect(await storedPassword()).toBe("")
+    })
 
-    expect(body.namespace.id).toBe(user.data.namespace_id)
-    expect(body.namespace.name).toBe(user.data.namespace?.name)
+    it("answers 401 to an expired setup token", async () => {
+      const token = createSetupToken(user.id)
+      jest.useFakeTimers({ now: Date.now() + 25 * 60 * 60 * 1000, doNotFake: ["nextTick", "setImmediate"] })
+
+      expect((await submit({ token, password: "test-password" })).status).toBe(401)
+    })
+
+    it("refuses a second use of a setup token", async () => {
+      const token = createSetupToken(user.id)
+      await submit({ token, password: "test-password" })
+      const first = await storedPassword()
+
+      expect((await submit({ token, password: "other-password" })).status).toBe(403)
+      expect(await storedPassword()).toBe(first)
+    })
+
+    it("does not accept a setup token as a login token", async () => {
+      const { request } = new RequestHelper(createSetupToken(user.id)).getRequest()
+
+      expect((await GET(request)).status).toBe(401)
+    })
   })
 })
 

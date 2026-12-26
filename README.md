@@ -85,7 +85,13 @@ Expected response:
 "Success!"
 ```
 
-After that, sign in with `john@company.org` on [http://localhost:3000](http://localhost:3000) and set password.
+A user has no password at first and cannot log in. Print the link that sets it, and open it on [http://localhost:3000](http://localhost:3000):
+
+```bash
+pnpm cli setuplink john@company.org
+```
+
+The link works for 24 hours and only while the user has no password. For later users an admin presses "Reset password" on the Admin page and sends them the link shown there.
 
 #### 6. Production build check
 
@@ -139,6 +145,7 @@ Merge the mono request only after step 3 shows the tag. The Deployment uses the 
 - `/api/book` answers 401 without the booking token, so give the token to the pipelines first. Earlier versions ignore it.
 - `/api/book` answers 500 when it could not store a booking; it used to answer `"Success!"`.
 - `PATCH /backend/admin/stands/<id>` accepts only `is_smoke_test` and only for a stand of the admin's own namespace.
+- A first password needs a link from an admin ("Reset password" on the Admin page) or from `pnpm cli setuplink <email>`. Earlier versions let anyone who knew the email set it.
 - A missing or invalid login token is answered with 401 on every `/backend` route.
 
 ### Kubernetes stands (optional)

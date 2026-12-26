@@ -57,3 +57,11 @@
   border-color: $split-line;
   color: $text;
 }
+
+.setupLink {
+  padding: 24px;
+
+  code {
+    word-break: break-all;
+  }
+}

@@ -25,11 +25,11 @@ const resetPassword = async (
     return NextResponse.json({ error: "User id must be a number" }, { status: httpStatus.INTERNAL_SERVER_ERROR })
 
   try {
-    const patchUser = await userService.resetPassword(userId)
-    if (patchUser instanceof Error)
-      return NextResponse.json({ error: patchUser.message }, { status: httpStatus.BAD_REQUEST })
+    const setupToken = await userService.resetPassword(userId, user.namespace.id)
+    if (setupToken instanceof Error)
+      return NextResponse.json({ error: setupToken.message }, { status: httpStatus.BAD_REQUEST })
 
-    return NextResponse.json({ success: patchUser })
+    return NextResponse.json({ success: true, setup_token: setupToken })
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: httpStatus.BAD_REQUEST })
   }

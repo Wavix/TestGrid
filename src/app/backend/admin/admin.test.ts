@@ -1,3 +1,5 @@
+import { POST as setPassword } from "../auth/set-password/route"
+
 import { DB } from "@/app/database"
 import { destroy } from "@/helpers/jest"
 import RequestHelper from "@/helpers/tests/request.helper"
@@ -175,14 +177,37 @@ describe("Backend admin users", () => {
     const { request, query } = requestHelper.patchRequest({}, { userId: `${user.id}` })
 
     const response = await resetPassword(request, query)
+    const body = await response.json()
+    const setup = await setPassword(
+      new RequestHelper().postRequest({ token: body.setup_token, password: "test-password" })
+    )
 
     await user.destroy()
 
     expect(response.status).toBe(200)
+    expect(body.success).toBe(true)
+    expect((await setup.json()).user.id).toBe(user.id)
+  })
 
-    const body = await response.json()
+  it("does not reset the password of a user in another namespace", async () => {
+    const admin = await new User().create({ email: "reset-admin@test.wavix", name: "Admin" })
+    const foreign = await DB.models.Namespace.create({ name: "foreign-reset-namespace" })
+    const target = await new User().create({
+      email: "reset-target@test.wavix",
+      name: "Target",
+      namespace_id: foreign.id,
+      password: "test-password"
+    })
 
-    expect(body.success).toBeTruthy()
+    const { request, query } = new RequestHelper(admin.token).patchRequest({}, { userId: `${target.id}` })
+    const response = await resetPassword(request, query)
+    const stored = await DB.models.User.findByPk(target.id)
+
+    await target.destroy()
+    await admin.destroy()
+
+    expect(response.status).toBe(400)
+    expect(stored?.password).toBe(target.data?.password)
   })
 })
 

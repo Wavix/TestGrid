@@ -21,12 +21,12 @@ export const auth = async (
 }
 
 export const setPassword = async (
-  email: string,
+  setupToken: string,
   password: string
 ): Promise<UserResponseWithToken | ApiResponseError> => {
   const response = await fetch("/backend/auth/set-password", {
     method: "POST",
-    body: JSON.stringify({ email, password })
+    body: JSON.stringify({ token: setupToken, password })
   })
   const data = await response.json()
   return data.user ? data.user : data

@@ -5,6 +5,8 @@ import { DB } from "../database"
 
 import { authConfig } from "@/config/auth"
 
+import { createSetupToken } from "./setup-token"
+
 import type { NamespaceAttributes } from "@/app/database/interfaces/namespace.interface"
 import type { UserAttributes, UserCreationAttributes, UserInstance } from "@/app/database/interfaces/user.interface"
 import type {
@@ -57,10 +59,10 @@ export class UserService {
     }
   }
 
-  public async setPassword(email: string, password: string): Promise<UserResponseWithToken | Error> {
+  public async setPassword(userId: number, password: string): Promise<UserResponseWithToken | Error> {
     try {
       const user = await DB.models.User.findOne({
-        where: { email },
+        where: { id: userId },
         include: {
           model: DB.models.Namespace,
           as: "namespace",
@@ -70,7 +72,7 @@ export class UserService {
       })
       if (user instanceof Error) return user
 
-      if (!user) return new Error("Wrong email")
+      if (!user || !user.is_active) return new Error("User not found")
       if (!user.namespace) return new Error("Namespace not found")
       if (user.password) return new Error("Password is exist")
 
@@ -124,14 +126,14 @@ export class UserService {
     }
   }
 
-  public async resetPassword(userId: number): Promise<boolean | Error> {
+  public async resetPassword(userId: number, namespaceId: number): Promise<string | Error> {
     try {
-      const user = await DB.models.User.findByPk(userId)
+      const user = await DB.models.User.findOne({ where: { id: userId, namespace_id: namespaceId } })
       if (!user) return new Error("User not found")
 
-      const updatedUser = await user.update({ password: "" })
+      await user.update({ password: "" })
 
-      return !!updatedUser
+      return createSetupToken(user.id)
     } catch (e) {
       return e as Error
     }
