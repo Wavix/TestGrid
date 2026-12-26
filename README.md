@@ -85,7 +85,7 @@ Expected response:
 "Success!"
 ```
 
-A booking creates users without admin rights and without a password. Make the first one an admin of the namespace and print the link that sets the password, and open it on [http://localhost:3000](http://localhost:3000):
+A booking creates users without admin rights and without a password. Make the first one an admin of the namespace and print the link that sets the password. Open the link on [http://localhost:3000](http://localhost:3000):
 
 ```bash
 pnpm cli makeadmin john@company.org
