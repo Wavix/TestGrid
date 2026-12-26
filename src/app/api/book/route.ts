@@ -130,7 +130,7 @@ const deploymentRequest = async (request: Request) => {
     }
 
     return NextResponse.json("1|Error")
-  } catch {
-    return NextResponse.json("Success!")
+  } catch (error) {
+    return NextResponse.json({ error: (error as Error).message }, { status: httpStatus.INTERNAL_SERVER_ERROR })
   }
 }

@@ -137,6 +137,7 @@ Merge the mono request only after step 3 shows the tag. The Deployment uses the 
 - Set `AUTH_JWT_SECRET` and `BOOKING_API_TOKEN` before the new version starts. The secret that earlier versions kept in the source code is refused.
 - Everyone has to log in again.
 - `/api/book` answers 401 without the booking token, so give the token to the pipelines first. Earlier versions ignore it.
+- `/api/book` answers 500 when it could not store a booking; it used to answer `"Success!"`.
 - `PATCH /backend/admin/stands/<id>` accepts only `is_smoke_test` and only for a stand of the admin's own namespace.
 - A missing or invalid login token is answered with 401 on every `/backend` route.
 

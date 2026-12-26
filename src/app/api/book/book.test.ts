@@ -96,6 +96,31 @@ describe("Api Book", () => {
     expect(body).toBe("Success!")
   })
 
+  it("answers 500 when the booking could not be stored", async () => {
+    const user = await new User().create()
+    if (!user.data || !user.data.namespace) throw new Error()
+    const stand = await new Stand(user.data.namespace_id).create()
+    const create = jest.spyOn(DB.models.Booking, "create").mockRejectedValue(new Error("database is locked"))
+
+    const response = await POST(
+      new RequestHelper(authConfig.bookingToken).postRequest({
+        user_name: user.data.name,
+        user_email: user.data.email,
+        namespace: user.data.namespace.name,
+        repository: "backend",
+        stand: stand.data?.name,
+        branch: "test/test"
+      })
+    )
+
+    create.mockRestore()
+    await stand.destroy()
+    await user.destroy()
+
+    if (response instanceof Error) throw response
+    expect(response.status).toBe(500)
+  })
+
   it("Book test with smoke", async () => {
     const user = await new User().create()
     if (!user.data || !user.data.namespace) throw new Error()
