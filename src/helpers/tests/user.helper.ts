@@ -38,7 +38,8 @@ class User {
         email: user.email,
         id: user.id,
         is_admin: user.is_admin,
-        name: user.name
+        name: user.name,
+        session_version: user.session_version
       })
 
       this.id = user.id
@@ -91,7 +92,7 @@ class User {
     return namespace
   }
 
-  private generateToken = (payload: BaseUserResponse) => {
+  private generateToken = (payload: BaseUserResponse & Pick<UserAttributes, "session_version">) => {
     return jwt.sign(payload, authConfig.jwtSecret, { expiresIn: "90d" })
   }
 

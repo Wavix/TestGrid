@@ -8,6 +8,7 @@ export interface UserAttributes {
   password: string
   is_admin: boolean
   is_active: boolean
+  session_version: number
   namespace_id: number
   created_at: Date
   namespace?: NonAttribute<NamespaceInstance>
@@ -15,7 +16,7 @@ export interface UserAttributes {
 
 export interface UserCreationAttributes extends Optional<
   UserAttributes,
-  "id" | "created_at" | "is_admin" | "is_active" | "namespace"
+  "id" | "created_at" | "is_admin" | "is_active" | "session_version" | "namespace"
 > {}
 
 export interface UserInstance extends Model<UserAttributes, UserCreationAttributes>, UserAttributes {}

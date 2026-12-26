@@ -22,7 +22,7 @@ const SetPasswordForm: FC<Props> = ({ onError }) => {
   const [setupToken, setSetupToken] = useState("")
   const [isFormDisabled, setIsFormDisabled] = useState(false)
 
-  useEffect(() => {
+  const readLink = () => {
     const token = new URLSearchParams(window.location.hash.slice(1)).get("token")
 
     if (!token) {
@@ -35,6 +35,13 @@ const SetPasswordForm: FC<Props> = ({ onError }) => {
     setIsFormDisabled(false)
 
     setSetupToken(token)
+  }
+
+  useEffect(() => {
+    readLink()
+    window.addEventListener("hashchange", readLink)
+
+    return () => window.removeEventListener("hashchange", readLink)
   }, [])
 
   const onFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {

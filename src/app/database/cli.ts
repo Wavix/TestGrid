@@ -1,23 +1,33 @@
 /* eslint-disable no-console */
-import { createSetupToken } from "@/app/services/setup-token"
+import { UserService } from "@/app/services/user.service"
 import { authConfig, validateAuthConfig } from "@/config/auth"
 
 import { DB, dbCreate } from "./connect"
 
 enum Command {
   CreateDatabase = "dbcreate",
-  SetupLink = "setuplink"
+  SetupLink = "setuplink",
+  ResetPasswords = "resetpasswords"
 }
 
 const printSetupLink = async (email: string) => {
   const configError = validateAuthConfig(authConfig)
   if (configError) throw configError
 
-  const user = await DB.models.User.findOne({ where: { email: email || "" } })
-  if (!user) throw new Error(`User ${email} not found`)
-  if (user.password) throw new Error(`${email} already has a password`)
+  const token = await new UserService().createSetupLinkToken({ email: email || "" })
+  if (token instanceof Error) throw token
 
-  console.log(`/set-password#token=${createSetupToken(user.id)}`)
+  console.log(`/set-password#token=${token}`)
+}
+
+const resetAllPasswords = async () => {
+  const [count] = await DB.models.User.update(
+    { password: "", session_version: DB.sequelize.literal("session_version + 1") },
+    { where: {} }
+  )
+  const admins = await DB.models.User.findAll({ where: { is_admin: true }, attributes: ["email"] })
+
+  console.log(`Passwords reset: ${count}. Admins: ${admins.map(({ email }) => email).join(", ")}`)
 }
 
 const main = async (args: Array<string>) => {
@@ -30,6 +40,10 @@ const main = async (args: Array<string>) => {
 
     case Command.SetupLink:
       await printSetupLink(args[1])
+      break
+
+    case Command.ResetPasswords:
+      await resetAllPasswords()
       break
 
     default:

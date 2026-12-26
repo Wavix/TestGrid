@@ -25,7 +25,7 @@ const resetPassword = async (
     return NextResponse.json({ error: "User id must be a number" }, { status: httpStatus.INTERNAL_SERVER_ERROR })
 
   try {
-    const setupToken = await userService.resetPassword(userId, user.namespace.id)
+    const setupToken = await userService.createSetupLinkToken({ id: userId, namespace_id: user.namespace.id })
     if (setupToken instanceof Error)
       return NextResponse.json({ error: setupToken.message }, { status: httpStatus.BAD_REQUEST })
 

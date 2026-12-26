@@ -27,7 +27,7 @@ const getUserDataAdmin = async (
     return NextResponse.json({ error: "User id must be a number" }, { status: httpStatus.INTERNAL_SERVER_ERROR })
 
   try {
-    const userDetails = await userService.getUserById(userId)
+    const userDetails = await userService.getUserById(userId, user.namespace.id)
     if (userDetails instanceof Error)
       return NextResponse.json({ error: userDetails.message }, { status: httpStatus.BAD_REQUEST })
 
@@ -54,7 +54,7 @@ const userUpdateAdmin = async (
     return NextResponse.json({ error: "User id must be a number" }, { status: httpStatus.INTERNAL_SERVER_ERROR })
 
   try {
-    const patchUser = await userService.updateUser(payload, userId)
+    const patchUser = await userService.updateUser(payload, userId, user.namespace.id)
     if (patchUser instanceof Error)
       return NextResponse.json({ error: patchUser.message }, { status: httpStatus.BAD_REQUEST })
 

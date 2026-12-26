@@ -2,8 +2,9 @@ import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
 import { getBodyPayload } from "@/app/backend/helpers"
-import { userIdFromSetupToken } from "@/app/services/setup-token"
 import { UserService } from "@/app/services/user.service"
+
+const MIN_PASSWORD_LENGTH = 6
 
 const userService = new UserService()
 
@@ -15,15 +16,18 @@ const setPassword = async (request: Request) => {
 
     const { token, password } = payload
 
-    const userId = userIdFromSetupToken(token)
-    if (userId === null)
+    if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH)
+      return NextResponse.json(
+        { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long` },
+        { status: httpStatus.BAD_REQUEST }
+      )
+
+    const user = await userService.setPassword(token, password)
+    if (user instanceof Error)
       return NextResponse.json(
         { error: "The link is wrong or expired. Ask an admin for a new one" },
         { status: httpStatus.UNAUTHORIZED }
       )
-
-    const user = await userService.setPassword(userId, password)
-    if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.FORBIDDEN })
 
     return NextResponse.json({ user })
   } catch (error) {

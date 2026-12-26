@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken"
 
 import { DB } from "@/app/database"
-import { createSetupToken } from "@/app/services/setup-token"
+import { UserService } from "@/app/services/user.service"
 import { destroy } from "@/helpers/jest"
 import RequestHelper from "@/helpers/tests/request.helper"
 import User from "@/helpers/tests/user.helper"
@@ -72,11 +72,16 @@ describe("Backend auth", () => {
       await user.destroy()
     })
 
+    const newLink = async () => {
+      const link = await new UserService().createSetupLinkToken({ id: user.id })
+      if (link instanceof Error) throw link
+      return link
+    }
     const submit = (body: Record<string, unknown>) => setPassword(new RequestHelper().postRequest(body))
     const storedPassword = async () => (await DB.models.User.findByPk(user.id))?.password
 
     it("sets the first password with a setup token and logs the user in", async () => {
-      const response = await submit({ token: createSetupToken(user.id), password: "test-password" })
+      const response = await submit({ token: await newLink(), password: "test-password" })
 
       expect(response.status).toBe(200)
       const { user: body } = await response.json()
@@ -98,23 +103,56 @@ describe("Backend auth", () => {
     })
 
     it("answers 401 to an expired setup token", async () => {
-      const token = createSetupToken(user.id)
+      const token = await newLink()
       jest.useFakeTimers({ now: Date.now() + 25 * 60 * 60 * 1000, doNotFake: ["nextTick", "setImmediate"] })
 
       expect((await submit({ token, password: "test-password" })).status).toBe(401)
     })
 
     it("refuses a second use of a setup token", async () => {
-      const token = createSetupToken(user.id)
+      const token = await newLink()
       await submit({ token, password: "test-password" })
       const first = await storedPassword()
 
-      expect((await submit({ token, password: "other-password" })).status).toBe(403)
+      expect((await submit({ token, password: "other-password" })).status).toBe(401)
       expect(await storedPassword()).toBe(first)
     })
 
+    it("refuses a used setup token after the next password reset", async () => {
+      const token = await newLink()
+      await submit({ token, password: "test-password" })
+      await newLink()
+
+      expect((await submit({ token, password: "other-password" })).status).toBe(401)
+      expect(await storedPassword()).toBe("")
+    })
+
+    it("accepts one of two parallel uses of a setup token", async () => {
+      const token = await newLink()
+      const responses = await Promise.all([
+        submit({ token, password: "test-password" }),
+        submit({ token, password: "other-password" })
+      ])
+
+      expect(responses.map(response => response.status).sort()).toEqual([200, 401])
+    })
+
+    it("ends the sessions of the user when the password is reset", async () => {
+      const { request } = new RequestHelper(user.token).getRequest()
+      expect((await GET(request)).status).toBe(200)
+
+      await newLink()
+
+      expect((await GET(new RequestHelper(user.token).getRequest().request)).status).toBe(401)
+    })
+
+    it.each(["", "short", undefined])("answers 400 to the password %p", async password => {
+      expect((await submit({ token: await newLink(), password })).status).toBe(400)
+      expect(await storedPassword()).toBe("")
+    })
+
     it("does not accept a setup token as a login token", async () => {
-      const { request } = new RequestHelper(createSetupToken(user.id)).getRequest()
+      const { request } = new RequestHelper(await newLink()).getRequest()
 
       expect((await GET(request)).status).toBe(401)
     })

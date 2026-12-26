@@ -35,6 +35,11 @@ export const User = (sequelize: Sequelize.Sequelize, DataTypes: typeof Sequelize
         allowNull: false,
         defaultValue: true
       },
+      session_version: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0
+      },
       namespace_id: {
         type: DataTypes.INTEGER,
         allowNull: false

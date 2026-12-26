@@ -5,7 +5,7 @@ import { DB } from "../database"
 
 import { authConfig } from "@/config/auth"
 
-import { createSetupToken } from "./setup-token"
+import { createSetupToken, readSetupToken } from "./setup-token"
 
 import type { NamespaceAttributes } from "@/app/database/interfaces/namespace.interface"
 import type { UserAttributes, UserCreationAttributes, UserInstance } from "@/app/database/interfaces/user.interface"
@@ -17,7 +17,9 @@ import type {
   UserResponseWithToken
 } from "@/interfaces/auth.interface"
 import type { UserDetails } from "@/interfaces/user.interface"
-import type { OrderItem } from "sequelize"
+import type { OrderItem, WhereOptions } from "sequelize"
+
+type LoginTokenPayload = BaseUserResponse & Pick<UserAttributes, "session_version">
 
 export class UserService {
   private saltRounds = 10
@@ -59,46 +61,31 @@ export class UserService {
     }
   }
 
-  public async setPassword(userId: number, password: string): Promise<UserResponseWithToken | Error> {
+  public async setPassword(setupToken: string, password: string): Promise<UserResponseWithToken | Error> {
+    const payload = readSetupToken(setupToken)
+    if (!payload) return new Error("Invalid setup token")
+
+    const { id, session_version } = payload
+
     try {
-      const user = await DB.models.User.findOne({
-        where: { id: userId },
-        include: {
-          model: DB.models.Namespace,
-          as: "namespace",
-          attributes: ["id", "name"]
-        },
-        attributes: ["id", "email", "is_admin", "is_active", "password", "namespace_id", "name"]
-      })
+      const [updated] = await DB.models.User.update(
+        { password: await this.getHashedPassword(password), session_version: session_version + 1 },
+        { where: { id, session_version, password: "", is_active: true } }
+      )
+      if (!updated) return new Error("Invalid setup token")
+
+      const user = await this.findUser({ id })
       if (user instanceof Error) return user
 
-      if (!user || !user.is_active) return new Error("User not found")
-      if (!user.namespace) return new Error("Namespace not found")
-      if (user.password) return new Error("Password is exist")
-
-      const newPassword = await this.getHashedPassword(password)
-      const response = await user.update({ ...user, password: newPassword })
-
-      if (response) {
-        const token = this.generateToken({
-          id: user.id,
-          email: user.email,
-          is_admin: user.is_admin,
-          name: user.name
-        })
-
-        return this.formatUserResponseWithToken(user, token)
-      }
-
-      return new Error("Error while setting password")
-    } catch {
-      return new Error("Wrong login or password")
+      return this.formatUserResponseWithToken(user, this.generateToken(user))
+    } catch (e) {
+      return e as Error
     }
   }
 
-  public async updateUser(payload: UserAttributes, userId: number): Promise<UserDetails | Error> {
+  public async updateUser(payload: UserAttributes, userId: number, namespaceId: number): Promise<UserDetails | Error> {
     try {
-      const user = await this.getUserAttributesById(userId)
+      const user = await this.findUser({ id: userId, namespace_id: namespaceId })
       if (user instanceof Error) return user
 
       const updatePayload = {
@@ -115,9 +102,9 @@ export class UserService {
     }
   }
 
-  public async getUserById(userId: number): Promise<UserDetails | Error> {
+  public async getUserById(userId: number, namespaceId: number): Promise<UserDetails | Error> {
     try {
-      const user = await this.getUserAttributesById(userId)
+      const user = await this.findUser({ id: userId, namespace_id: namespaceId })
       if (user instanceof Error) return user
 
       return this.formatUserDetails(user)
@@ -126,14 +113,14 @@ export class UserService {
     }
   }
 
-  public async resetPassword(userId: number, namespaceId: number): Promise<string | Error> {
+  public async createSetupLinkToken(where: WhereOptions<UserAttributes>): Promise<string | Error> {
     try {
-      const user = await DB.models.User.findOne({ where: { id: userId, namespace_id: namespaceId } })
-      if (!user) return new Error("User not found")
+      const user = await this.findUser(where)
+      if (user instanceof Error) return user
 
-      await user.update({ password: "" })
+      const updated = await user.update({ password: "", session_version: user.session_version + 1 })
 
-      return createSetupToken(user.id)
+      return createSetupToken(updated)
     } catch (e) {
       return e as Error
     }
@@ -148,7 +135,7 @@ export class UserService {
           as: "namespace",
           attributes: ["id", "name"]
         },
-        attributes: ["id", "email", "is_admin", "is_active", "password", "name"]
+        attributes: ["id", "email", "is_admin", "is_active", "password", "name", "session_version"]
       })
 
       if (user instanceof Error) return user
@@ -160,12 +147,7 @@ export class UserService {
 
       if (!isPasswordMatch) throw new Error("Wrong login or password")
 
-      const token = this.generateToken({
-        id: user.id,
-        email: user.email,
-        is_admin: user.is_admin,
-        name: user.name
-      })
+      const token = this.generateToken(user)
 
       return this.formatUserResponseWithToken(user, token)
     } catch {
@@ -193,7 +175,7 @@ export class UserService {
       const token = request.headers.get("Authorization")?.replace("Bearer ", "")
 
       if (!token) return new Error("Invalid token")
-      const payload = jwt.verify(token, authConfig.jwtSecret, { algorithms: ["HS256"] }) as BaseUserResponse
+      const payload = jwt.verify(token, authConfig.jwtSecret, { algorithms: ["HS256"] }) as LoginTokenPayload
 
       const user = await DB.models.User.findByPk(payload.id, {
         include: {
@@ -203,6 +185,7 @@ export class UserService {
         }
       })
       if (!user || !user.is_active || !user.namespace) return new Error("User not found")
+      if (user.session_version !== payload.session_version) return new Error("Invalid token")
 
       return {
         id: user.id,
@@ -223,13 +206,14 @@ export class UserService {
     return await bcrypt.hash(password, this.saltRounds)
   }
 
-  private generateToken = (payload: BaseUserResponse) => {
-    return jwt.sign(payload, authConfig.jwtSecret, { expiresIn: "90d" })
+  private generateToken = ({ id, email, is_admin, name, session_version }: UserAttributes) => {
+    return jwt.sign({ id, email, is_admin, name, session_version }, authConfig.jwtSecret, { expiresIn: "90d" })
   }
 
-  private async getUserAttributesById(userId: number): Promise<UserInstance | Error> {
+  private async findUser(where: WhereOptions<UserAttributes>): Promise<UserInstance | Error> {
     try {
-      const user = await DB.models.User.findByPk(userId, {
+      const user = await DB.models.User.findOne({
+        where,
         include: {
           model: DB.models.Namespace,
           as: "namespace",

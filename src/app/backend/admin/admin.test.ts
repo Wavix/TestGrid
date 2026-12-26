@@ -189,6 +189,31 @@ describe("Backend admin users", () => {
     expect((await setup.json()).user.id).toBe(user.id)
   })
 
+  it("does not show or change a user of another namespace", async () => {
+    const admin = await new User().create({ email: "update-admin@test.wavix", name: "Admin" })
+    const foreign = await DB.models.Namespace.create({ name: "foreign-update-namespace" })
+    const target = await new User().create({
+      email: "update-target@test.wavix",
+      name: "Target",
+      namespace_id: foreign.id
+    })
+    await DB.models.User.update({ is_admin: false }, { where: { id: target.id } })
+
+    const { request, query } = new RequestHelper(admin.token).patchRequest(
+      { is_admin: true },
+      { userId: `${target.id}` }
+    )
+    const updated = await updateUser(request, query)
+    const shown = await getById(new RequestHelper(admin.token).getRequest().request, query)
+    const stored = await DB.models.User.findByPk(target.id)
+
+    await target.destroy()
+    await admin.destroy()
+
+    expect([updated.status, shown.status]).toEqual([400, 400])
+    expect(stored?.is_admin).toBe(false)
+  })
+
   it("does not reset the password of a user in another namespace", async () => {
     const admin = await new User().create({ email: "reset-admin@test.wavix", name: "Admin" })
     const foreign = await DB.models.Namespace.create({ name: "foreign-reset-namespace" })
