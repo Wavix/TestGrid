@@ -28,11 +28,15 @@ export class UserService {
     try {
       const hashedPassword = data.password ? await this.getHashedPassword(data.password) : ""
 
+      const nameOwner = await DB.models.User.findOne({ where: { name: data.name } })
+      const isNameTaken = !!nameOwner && nameOwner.email !== data.email
+      const name = isNameTaken ? `${data.name} (${data.email})` : data.name
+
       const [item, created] = await DB.models.User.findOrCreate({
         where: {
           email: data.email
         },
-        defaults: { ...data, password: hashedPassword }
+        defaults: { ...data, name, password: hashedPassword }
       })
 
       if (!created && !item) return new Error("User creation failed")

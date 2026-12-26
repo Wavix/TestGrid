@@ -121,6 +121,32 @@ describe("Api Book", () => {
     expect(response.status).toBe(500)
   })
 
+  it("books for a new user whose name another user has", async () => {
+    const user = await new User().create()
+    if (!user.data || !user.data.namespace) throw new Error()
+    const stand = await new Stand(user.data.namespace_id).create()
+
+    const response = await POST(
+      new RequestHelper(authConfig.bookingToken).postRequest({
+        user_name: user.data.name,
+        user_email: "namesake@test.wavix",
+        namespace: user.data.namespace.name,
+        repository: "backend",
+        stand: stand.data?.name,
+        branch: "test/test"
+      })
+    )
+    const namesake = await DB.models.User.findOne({ where: { email: "namesake@test.wavix" } })
+
+    await namesake?.destroy()
+    await stand.destroy()
+    await user.destroy()
+
+    if (response instanceof Error) throw response
+    expect(await response.json()).toBe("Success!")
+    expect(namesake?.name).toBe(`${user.data.name} (namesake@test.wavix)`)
+  })
+
   it("Book test with smoke", async () => {
     const user = await new User().create()
     if (!user.data || !user.data.namespace) throw new Error()
