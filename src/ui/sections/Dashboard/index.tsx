@@ -26,7 +26,7 @@ const DashboardPage: NextPage = () => {
   const router = useRouter()
   const successToast = useSuccessToast()
   const failureToast = useFailureToast()
-  const { user, onLoginStateChange } = useContext(LoginContext)
+  const { user } = useContext(LoginContext)
   const [booking, setBooking] = useState<Array<DashboardStandItem>>([])
   const clusterResources = useClusterResources()
 
@@ -43,10 +43,6 @@ const DashboardPage: NextPage = () => {
 
   const getBookings = async () => {
     const response = await getBooking()
-    if (response.is_unauthorized) {
-      onLoginStateChange(false)
-      return
-    }
     if (response.error || !response.stands) return
 
     setBooking(response.stands)

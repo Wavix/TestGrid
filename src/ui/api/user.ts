@@ -1,3 +1,5 @@
+import { clearAuthToken } from "./helpers"
+
 import type {
   UserAuthFirstLoginResponse,
   UserResponseWithNameSpace,
@@ -36,6 +38,8 @@ export const checkToken = async (token: string): Promise<UserResponseWithNameSpa
   const response = await fetch("/backend/auth", {
     headers: { Authorization: `Bearer ${token}` }
   })
+  if (response.status === 401) clearAuthToken()
+
   const data = await response.json()
   return data.user ? data.user : data
 }

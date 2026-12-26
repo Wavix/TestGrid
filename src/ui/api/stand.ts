@@ -1,4 +1,4 @@
-import { getAuthToken } from "./helpers"
+import { backendFetch, getAuthToken } from "./helpers"
 
 import type {
   ClusterHistoryResponse,
@@ -19,7 +19,7 @@ const readJson = async <T>(response: Response): Promise<Partial<T> & ApiResponse
 }
 
 export const getClusterResources = async (): Promise<Partial<ClusterResourcesResponse> & ApiResponseError> => {
-  const response = await fetch("/backend/cluster", {
+  const response = await backendFetch("/backend/cluster", {
     headers: { Authorization: getAuthToken() }
   })
 
@@ -27,7 +27,7 @@ export const getClusterResources = async (): Promise<Partial<ClusterResourcesRes
 }
 
 export const getClusterHistory = async (): Promise<Partial<ClusterHistoryResponse> & ApiResponseError> => {
-  const response = await fetch("/backend/cluster/history", {
+  const response = await backendFetch("/backend/cluster/history", {
     headers: { Authorization: getAuthToken() }
   })
 
@@ -35,7 +35,7 @@ export const getClusterHistory = async (): Promise<Partial<ClusterHistoryRespons
 }
 
 export const getStandState = async (standId: number): Promise<Partial<StandStateResponse> & ApiResponseError> => {
-  const response = await fetch(`/backend/stands/${standId}/state`, {
+  const response = await backendFetch(`/backend/stands/${standId}/state`, {
     headers: { Authorization: getAuthToken() }
   })
 
@@ -46,7 +46,7 @@ export const scaleStand = async (
   standId: number,
   body: ScaleRequestBody
 ): Promise<Partial<ScaleResponse> & ApiResponseError> => {
-  const response = await fetch(`/backend/stands/${standId}/scale`, {
+  const response = await backendFetch(`/backend/stands/${standId}/scale`, {
     headers: { Authorization: getAuthToken() },
     method: "POST",
     body: JSON.stringify(body)
@@ -56,7 +56,7 @@ export const scaleStand = async (
 }
 
 export const deleteStand = async (standId: number): Promise<Partial<DeleteStandResponse> & ApiResponseError> => {
-  const response = await fetch(`/backend/stands/${standId}`, {
+  const response = await backendFetch(`/backend/stands/${standId}`, {
     headers: { Authorization: getAuthToken() },
     method: "DELETE"
   })
