@@ -137,6 +137,19 @@ describe("Backend auth", () => {
       expect(responses.map(response => response.status).sort()).toEqual([200, 401])
     })
 
+    it("does not create a link for a deactivated user", async () => {
+      await DB.models.User.update({ is_active: false }, { where: { id: user.id } })
+
+      expect(await new UserService().createSetupLinkToken({ id: user.id })).toBeInstanceOf(Error)
+    })
+
+    it("resets every password with one call", async () => {
+      await submit({ token: await newLink(), password: "test-password" })
+
+      expect(await new UserService().resetPasswords({})).toBeGreaterThan(0)
+      expect(await storedPassword()).toBe("")
+    })
+
     it("ends the sessions of the user when the password is reset", async () => {
       const { request } = new RequestHelper(user.token).getRequest()
       expect((await GET(request)).status).toBe(200)

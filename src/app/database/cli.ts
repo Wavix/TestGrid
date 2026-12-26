@@ -21,13 +21,14 @@ const printSetupLink = async (email: string) => {
 }
 
 const resetAllPasswords = async () => {
-  const [count] = await DB.models.User.update(
-    { password: "", session_version: DB.sequelize.literal("session_version + 1") },
-    { where: {} }
-  )
-  const admins = await DB.models.User.findAll({ where: { is_admin: true }, attributes: ["email"] })
+  const count = await new UserService().resetPasswords({})
+  const admins = await DB.models.User.findAll({
+    where: { is_admin: true },
+    include: { model: DB.models.Namespace, as: "namespace", attributes: ["name"] }
+  })
 
-  console.log(`Passwords reset: ${count}. Admins: ${admins.map(({ email }) => email).join(", ")}`)
+  console.log(`Passwords reset: ${count}. Admins:`)
+  admins.forEach(({ email, namespace }) => console.log(`${namespace?.name}: ${email}`))
 }
 
 const main = async (args: Array<string>) => {

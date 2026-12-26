@@ -170,7 +170,12 @@ const Admin = () => {
                         </Checkbox.Root>
                       </Table.Cell>
                       <Table.Cell>
-                        <Button unstyled className={style.resetButton} onClick={() => onResetPassword(item)}>
+                        <Button
+                          unstyled
+                          className={style.resetButton}
+                          disabled={item.id === currentUser?.id}
+                          onClick={() => onResetPassword(item)}
+                        >
                           Reset password
                         </Button>
                       </Table.Cell>

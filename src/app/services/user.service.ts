@@ -113,14 +113,24 @@ export class UserService {
     }
   }
 
+  public async resetPasswords(where: WhereOptions<UserAttributes>): Promise<number> {
+    const [count] = await DB.models.User.update(
+      { password: "", session_version: DB.sequelize.literal("session_version + 1") },
+      { where }
+    )
+
+    return count
+  }
+
   public async createSetupLinkToken(where: WhereOptions<UserAttributes>): Promise<string | Error> {
     try {
+      const count = await this.resetPasswords({ ...where, is_active: true })
+      if (!count) return new Error("Active user not found")
+
       const user = await this.findUser(where)
       if (user instanceof Error) return user
 
-      const updated = await user.update({ password: "", session_version: user.session_version + 1 })
-
-      return createSetupToken(updated)
+      return createSetupToken(user)
     } catch (e) {
       return e as Error
     }
