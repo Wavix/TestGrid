@@ -81,7 +81,9 @@ export class UserService {
       const user = await this.findUser({ id })
       if (user instanceof Error) return user
 
-      return this.formatUserResponseWithToken(user, this.generateToken(user))
+      const token = this.generateToken({ ...user.toJSON(), session_version: session_version + 1 })
+
+      return this.formatUserResponseWithToken(user, token)
     } catch (e) {
       return e as Error
     }
@@ -124,6 +126,12 @@ export class UserService {
     )
 
     return count
+  }
+
+  public async makeAdmin(email: string): Promise<boolean> {
+    const [count] = await DB.models.User.update({ is_admin: true, is_active: true }, { where: { email } })
+
+    return !!count
   }
 
   public async createSetupLinkToken(where: WhereOptions<UserAttributes>): Promise<string | Error> {

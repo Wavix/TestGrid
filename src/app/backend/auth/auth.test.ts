@@ -137,6 +137,28 @@ describe("Backend auth", () => {
       expect(responses.map(response => response.status).sort()).toEqual([200, 401])
     })
 
+    it("does not log in when a reset lands while the password is being set", async () => {
+      const token = await newLink()
+      const findOne = DB.models.User.findOne.bind(DB.models.User)
+      const spy = jest.spyOn(DB.models.User, "findOne").mockImplementationOnce(async options => {
+        await new UserService().resetPasswords({ id: user.id })
+        return findOne(options)
+      })
+
+      const { user: body } = await (await submit({ token, password: "test-password" })).json()
+      spy.mockRestore()
+
+      expect((await GET(new RequestHelper(body.token).getRequest().request)).status).toBe(401)
+    })
+
+    it("makes a deactivated user without rights an active admin", async () => {
+      await DB.models.User.update({ is_active: false, is_admin: false }, { where: { id: user.id } })
+
+      expect(await new UserService().makeAdmin("first-login@test.wavix")).toBe(true)
+      expect(await DB.models.User.findByPk(user.id)).toMatchObject({ is_active: true, is_admin: true })
+      expect(await new UserService().makeAdmin("nobody@test.wavix")).toBe(false)
+    })
+
     it("does not create a link for a deactivated user", async () => {
       await DB.models.User.update({ is_active: false }, { where: { id: user.id } })
 

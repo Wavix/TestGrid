@@ -7,7 +7,8 @@ import { DB, dbCreate } from "./connect"
 enum Command {
   CreateDatabase = "dbcreate",
   SetupLink = "setuplink",
-  ResetPasswords = "resetpasswords"
+  ResetPasswords = "resetpasswords",
+  MakeAdmin = "makeadmin"
 }
 
 const printSetupLink = async (email: string) => {
@@ -31,6 +32,13 @@ const resetAllPasswords = async () => {
   admins.forEach(({ email, namespace }) => console.log(`${namespace?.name}: ${email}`))
 }
 
+const makeAdmin = async (email: string) => {
+  const isUpdated = await new UserService().makeAdmin(email || "")
+  if (!isUpdated) throw new Error(`User ${email} not found`)
+
+  console.log(`${email} is an active admin`)
+}
+
 const main = async (args: Array<string>) => {
   const command = args[0]
 
@@ -45,6 +53,10 @@ const main = async (args: Array<string>) => {
 
     case Command.ResetPasswords:
       await resetAllPasswords()
+      break
+
+    case Command.MakeAdmin:
+      await makeAdmin(args[1])
       break
 
     default:

@@ -85,9 +85,10 @@ Expected response:
 "Success!"
 ```
 
-A user has no password at first and cannot log in. Print the link that sets it, and open it on [http://localhost:3000](http://localhost:3000):
+A booking creates users without admin rights and without a password. Make the first one an admin of the namespace and print the link that sets the password, and open it on [http://localhost:3000](http://localhost:3000):
 
 ```bash
+pnpm cli makeadmin john@company.org
 pnpm cli setuplink john@company.org
 ```
 
@@ -146,7 +147,7 @@ Merge the mono request only after step 3 shows the tag. The Deployment uses the 
 - `/api/book` answers 500 when it could not store a booking; it used to answer `"Success!"`.
 - `PATCH /backend/admin/stands/<id>` accepts only `is_smoke_test` and only for a stand of the admin's own namespace.
 - A first password needs a link from an admin ("Reset password" on the Admin page) or from `pnpm cli setuplink <email>`. Earlier versions let anyone who knew the email set it.
-- Earlier versions let anyone become an admin or take an account without a password, and those passwords stay valid. After the upgrade run `pnpm cli resetpasswords`: it empties every password and prints the admins of each namespace. In each namespace print a link for one admin you know with `setuplink`; that admin checks the Admin page and sends links to the others.
+- Earlier versions let anyone become an admin or take an account without a password, and those passwords stay valid. After the upgrade run `pnpm cli resetpasswords`: it empties every password and prints the admins of each namespace. In each namespace print a link for one admin you know with `setuplink`; that admin checks the Admin page and sends links to the others. A namespace without an admin gets one with `pnpm cli makeadmin <email>`.
 - Admins see and change only the users and bookings of their own namespace.
 - A password reset logs the user out.
 - A missing or invalid login token is answered with 401 on every `/backend` route.
