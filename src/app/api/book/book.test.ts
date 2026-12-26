@@ -1,4 +1,7 @@
+import jwt from "jsonwebtoken"
+
 import { DB } from "@/app/database"
+import { authConfig } from "@/config/auth"
 import { destroy } from "@/helpers/jest"
 import Booking from "@/helpers/tests/booking.helper"
 import Repository from "@/helpers/tests/repository.helper"
@@ -10,6 +13,54 @@ import { POST } from "./route"
 
 // yarn test src/app/api/book/book.test.ts
 
+const UNAUTHORIZED_NAMESPACE = "unauthorized-namespace"
+
+const bookingRequest = (token?: string) =>
+  new RequestHelper(token).postRequest({
+    user_name: "Intruder",
+    user_email: "intruder@test.wavix",
+    namespace: UNAUTHORIZED_NAMESPACE,
+    repository: "backend",
+    stand: "unauthorized-stand",
+    branch: "test/test"
+  })
+
+describe("Api Book credentials", () => {
+  const userToken = jwt.sign({ id: 1, is_admin: true }, authConfig.jwtSecret)
+
+  it.each([
+    ["no token", undefined],
+    ["a wrong token of the same length", "0".repeat(authConfig.bookingToken.length)],
+    ["a prefix of the token", authConfig.bookingToken.slice(0, -1)],
+    ["a user's token", userToken]
+  ])("refuses a booking with %s and creates nothing", async (_, token) => {
+    const response = await POST(bookingRequest(token))
+    if (response instanceof Error) throw response
+
+    expect(response.status).toBe(401)
+    expect(await DB.models.Namespace.count({ where: { name: UNAUTHORIZED_NAMESPACE } })).toBe(0)
+    expect(await DB.models.Stand.count({ where: { name: "unauthorized-stand" } })).toBe(0)
+    expect(await DB.models.User.count({ where: { email: "intruder@test.wavix" } })).toBe(0)
+  })
+
+  it("refuses every booking while no token is configured", async () => {
+    const { bookingToken } = authConfig
+    authConfig.bookingToken = ""
+    const response = await POST(bookingRequest(""))
+    authConfig.bookingToken = bookingToken
+    if (response instanceof Error) throw response
+
+    expect(response.status).toBe(401)
+  })
+
+  it("answers with the separator that pipelines read as a refusal", async () => {
+    const response = await POST(bookingRequest())
+    if (response instanceof Error) throw response
+
+    expect((await response.json()).error).toMatch(/^1\|.+/)
+  })
+})
+
 describe("Api Book", () => {
   it("Book test", async () => {
     const user = await new User().create()
@@ -18,7 +69,7 @@ describe("Api Book", () => {
     const stand = await new Stand(user.data.namespace_id).create()
     const repository = await new Repository(user.data.namespace_id).create()
 
-    const requestHelper = new RequestHelper()
+    const requestHelper = new RequestHelper(authConfig.bookingToken)
 
     const payload = {
       user_name: user.data.name,
@@ -52,7 +103,7 @@ describe("Api Book", () => {
     const stand = await new Stand(user.data.namespace_id).create({ is_smoke_test: true })
     const repository = await new Repository(user.data.namespace_id).create()
 
-    const requestHelper = new RequestHelper()
+    const requestHelper = new RequestHelper(authConfig.bookingToken)
 
     const payload = {
       user_name: user.data.name,
@@ -97,7 +148,7 @@ describe("Api Book", () => {
       user_id: bookingUser.id
     })
 
-    const requestHelper = new RequestHelper()
+    const requestHelper = new RequestHelper(authConfig.bookingToken)
 
     const payload = {
       user_name: currentUser.data.name,
@@ -134,7 +185,7 @@ describe("Api Book", () => {
     const stand = await new Stand(user.data.namespace_id).create()
     const repository = await new Repository(user.data.namespace_id).create()
 
-    const request = new RequestHelper().postRequest({
+    const request = new RequestHelper(authConfig.bookingToken).postRequest({
       user_name: user.data.name,
       user_email: user.data.email,
       namespace: user.data.namespace.name,
@@ -179,7 +230,7 @@ describe("Api Book", () => {
       user_id: bookingUser.id
     })
 
-    const request = new RequestHelper().postRequest({
+    const request = new RequestHelper(authConfig.bookingToken).postRequest({
       user_name: currentUser.data.name,
       user_email: currentUser.data.email,
       namespace: bookingUser.data.namespace?.name,
@@ -212,7 +263,7 @@ describe("Api Book", () => {
 
     const deploy = async (user: typeof bookingUser.data, branch: string) => {
       const response = await POST(
-        new RequestHelper().postRequest({
+        new RequestHelper(authConfig.bookingToken).postRequest({
           user_name: user?.name,
           user_email: user?.email,
           namespace: bookingUser.data?.namespace?.name,

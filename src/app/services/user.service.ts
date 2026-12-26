@@ -3,6 +3,8 @@ import jwt from "jsonwebtoken"
 
 import { DB } from "../database"
 
+import { authConfig } from "@/config/auth"
+
 import type { NamespaceAttributes } from "@/app/database/interfaces/namespace.interface"
 import type { UserAttributes, UserCreationAttributes, UserInstance } from "@/app/database/interfaces/user.interface"
 import type {
@@ -17,7 +19,6 @@ import type { OrderItem } from "sequelize"
 
 export class UserService {
   private saltRounds = 10
-  private secretKey = "dfhisdabcsdiubciweubfd37rg3279g39gG&@(E!&(E"
 
   public async getOrCreateUser(data: UserCreationAttributes): Promise<UserAttributes | Error> {
     try {
@@ -190,7 +191,7 @@ export class UserService {
       const token = request.headers.get("Authorization")?.replace("Bearer ", "")
 
       if (!token) return new Error("Invalid token")
-      const payload = (await jwt.verify(token, this.secretKey)) as BaseUserResponse
+      const payload = jwt.verify(token, authConfig.jwtSecret, { algorithms: ["HS256"] }) as BaseUserResponse
 
       const user = await DB.models.User.findByPk(payload.id, {
         include: {
@@ -199,7 +200,7 @@ export class UserService {
           attributes: ["id", "name"]
         }
       })
-      if (!user || !user.namespace) return new Error("User not found")
+      if (!user || !user.is_active || !user.namespace) return new Error("User not found")
 
       return {
         id: user.id,
@@ -212,7 +213,7 @@ export class UserService {
         is_admin: user.is_admin
       }
     } catch {
-      throw new Error("Wrong token")
+      return new Error("Invalid token")
     }
   }
 
@@ -221,7 +222,7 @@ export class UserService {
   }
 
   private generateToken = (payload: BaseUserResponse) => {
-    return jwt.sign(payload, this.secretKey, { expiresIn: "90d" })
+    return jwt.sign(payload, authConfig.jwtSecret, { expiresIn: "90d" })
   }
 
   private async getUserAttributesById(userId: number): Promise<UserInstance | Error> {

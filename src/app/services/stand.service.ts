@@ -31,12 +31,16 @@ export class StandService {
     }
   }
 
-  public async updateStand(payload: Partial<StandAttributes>, standId: number): Promise<StandAttributes | Error> {
+  public async updateStand(
+    payload: Pick<StandAttributes, "is_smoke_test">,
+    standId: number,
+    namespace_id: number
+  ): Promise<StandAttributes | Error> {
     try {
-      const stand = await DB.models.Stand.findByPk(standId)
+      const stand = await DB.models.Stand.findOne({ where: { id: standId, namespace_id } })
       if (!stand) return new Error("Stand not found")
 
-      return stand.update({ ...payload })
+      return await stand.update({ ...payload })
     } catch (e) {
       return e as Error
     }

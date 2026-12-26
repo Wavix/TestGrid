@@ -39,7 +39,7 @@ const auth = async (
 const checkToken = async (request: Request): Promise<NextResponse<UserCheckTokenResponse | ErrorResponse>> => {
   try {
     const user = await userService.checkToken(request)
-    if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.FORBIDDEN })
+    if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
     return NextResponse.json({ user })
   } catch {
     return NextResponse.json({ error: "Token is invalid" }, { status: httpStatus.FORBIDDEN })

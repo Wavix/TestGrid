@@ -21,7 +21,7 @@ const releaseStand = async (
 ): Promise<NextResponse<ReleaseStandResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.BAD_REQUEST })
+  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
 
   const params = await query.params
   const bookingId = Number(params.bookingId || 0)

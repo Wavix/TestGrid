@@ -18,7 +18,7 @@ const viewNotifications = async (
 ): Promise<NextResponse<NotificationsViewResponse | ErrorResponse>> => {
   try {
     const user = await userService.checkToken(request)
-    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.FORBIDDEN })
+    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.UNAUTHORIZED })
 
     const payload = await getBodyPayload(request)
 

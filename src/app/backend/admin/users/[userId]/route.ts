@@ -18,7 +18,7 @@ const getUserDataAdmin = async (
 ): Promise<NextResponse<UserUpdateResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.BAD_REQUEST })
+  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const params = await query.params
@@ -43,7 +43,7 @@ const userUpdateAdmin = async (
 ): Promise<NextResponse<UserUpdateResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.BAD_REQUEST })
+  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const payload = await getBodyPayload(request)

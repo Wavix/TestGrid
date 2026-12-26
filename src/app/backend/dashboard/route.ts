@@ -25,7 +25,7 @@ export const GET = async (request: Request) => await getStandsDashboard(request)
 const getStandsDashboard = async (request: Request): Promise<NextResponse<Dashboard | ErrorResponse>> => {
   try {
     const user = await userService.checkToken(request)
-    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.FORBIDDEN })
+    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.UNAUTHORIZED })
 
     const namespace = await namepsaceService.findNamespaceById(user.namespace.id)
     if (namespace instanceof Error)

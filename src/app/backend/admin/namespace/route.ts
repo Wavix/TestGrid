@@ -22,7 +22,7 @@ const toSettingsResponse = (namespace: NamespaceAttributes) =>
 
 export const GET = async (request: Request): SettingsResult => {
   const user = await userService.checkToken(request)
-  if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.FORBIDDEN })
+  if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.UNAUTHORIZED })
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const namespace = await namespaceService.findNamespaceById(user.namespace.id)
@@ -34,7 +34,7 @@ export const GET = async (request: Request): SettingsResult => {
 
 export const PATCH = async (request: Request): SettingsResult => {
   const user = await userService.checkToken(request)
-  if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.FORBIDDEN })
+  if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.UNAUTHORIZED })
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const payload = await getBodyPayload(request)

@@ -8,6 +8,8 @@ import { StandService } from "@/app/services/stand.service"
 import { UserService } from "@/app/services/user.service"
 import { BookStatus } from "@/interfaces/book.interface"
 
+import { standUpdateSchema } from "./validation"
+
 import type { ErrorResponse } from "@/interfaces/general.interface"
 import type { StandUpdateResponse } from "@/interfaces/stand.interface"
 
@@ -24,23 +26,27 @@ const standPatch = async (
 ): Promise<NextResponse<StandUpdateResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.BAD_REQUEST })
+  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const payload = await getBodyPayload(request)
 
   if (!payload) return NextResponse.json({ error: "Payload is required" }, { status: httpStatus.BAD_REQUEST })
 
+  const result = standUpdateSchema.validate(payload)
+  if (result.error)
+    return NextResponse.json({ error: result.error.message.replaceAll('"', "'") }, { status: httpStatus.BAD_REQUEST })
+
   const params = await query.params
   const standId = Number(params.standId || 0)
   if (!standId) return NextResponse.json({ error: "Stand ID must be a number" }, { status: httpStatus.BAD_REQUEST })
 
   try {
-    const stand = await standService.updateStand(payload, standId)
+    const stand = await standService.updateStand(result.value, standId, user.namespace.id)
 
     if (stand instanceof Error) return NextResponse.json({ error: stand.message }, { status: httpStatus.BAD_REQUEST })
 
-    if (payload.is_smoke_test) {
+    if (result.value.is_smoke_test) {
       await bookingService.removeBookingsForSmokingTest(standId)
 
       await bookingHistoryService.createBookingHistory(
@@ -52,7 +58,7 @@ const standPatch = async (
       )
     }
 
-    if (payload.is_smoke_test === false && payload.is_smoke_test !== undefined) {
+    if (!result.value.is_smoke_test) {
       await bookingHistoryService.createBookingHistory(
         user.id,
         user.namespace.id,

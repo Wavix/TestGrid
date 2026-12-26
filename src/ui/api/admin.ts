@@ -36,7 +36,7 @@ export const updateUser = async (body: UserListItem): Promise<UserUpdateResponse
 
 export const updateStand = async (
   standId: number,
-  body: Partial<StandItem>
+  body: Pick<StandItem, "is_smoke_test">
 ): Promise<StandUpdateResponse & ApiResponseError> => {
   const response = await fetch(`/backend/admin/stands/${standId}`, {
     headers: { Authorization: getAuthToken() },

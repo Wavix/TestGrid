@@ -15,7 +15,7 @@ export const GET = async (request: Request) => await getBookingHistory(request)
 const getBookingHistory = async (request: Request): Promise<NextResponse<BookingHistoryResponse | ErrorResponse>> => {
   try {
     const user = await userService.checkToken(request)
-    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.FORBIDDEN })
+    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.UNAUTHORIZED })
 
     const bookingHistory = await bookingHistoryService.getBookingHistory(user.namespace.id)
 
