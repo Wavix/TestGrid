@@ -1,10 +1,12 @@
 import bcrypt from "bcrypt"
 import jwt from "jsonwebtoken"
+import { Op } from "sequelize"
 
 import { DB } from "../database"
 
 import { authConfig } from "@/config/auth"
 
+import { TokenCheckUnavailableError } from "./auth-error"
 import { createSetupToken, readSetupToken } from "./setup-token"
 
 import type { NamespaceAttributes } from "@/app/database/interfaces/namespace.interface"
@@ -20,6 +22,8 @@ import type { UserDetails } from "@/interfaces/user.interface"
 import type { OrderItem, WhereOptions } from "sequelize"
 
 type LoginTokenPayload = BaseUserResponse & Pick<UserAttributes, "session_version">
+
+const endedAccess = () => ({ password: "", session_version: DB.sequelize.literal("session_version + 1") })
 
 export class UserService {
   private saltRounds = 10
@@ -100,7 +104,8 @@ export class UserService {
         is_active: "is_active" in payload ? payload.is_active : user.is_active
       }
 
-      const updatedUser = await user.update({ ...updatePayload })
+      const isReactivated = updatePayload.is_active && !user.is_active
+      const updatedUser = await user.update({ ...updatePayload, ...(isReactivated && endedAccess()) })
 
       return this.formatUserDetails(updatedUser)
     } catch (e) {
@@ -120,18 +125,18 @@ export class UserService {
   }
 
   public async resetPasswords(where: WhereOptions<UserAttributes>): Promise<number> {
-    const [count] = await DB.models.User.update(
-      { password: "", session_version: DB.sequelize.literal("session_version + 1") },
-      { where }
-    )
+    const [count] = await DB.models.User.update(endedAccess(), { where })
 
     return count
   }
 
   public async makeAdmin(email: string): Promise<boolean> {
-    const [count] = await DB.models.User.update({ is_admin: true, is_active: true }, { where: { email } })
+    await DB.models.User.update(
+      { is_admin: true, is_active: true, ...endedAccess() },
+      { where: { email, [Op.or]: [{ is_admin: false }, { is_active: false }] } }
+    )
 
-    return !!count
+    return !!(await DB.models.User.count({ where: { email } }))
   }
 
   public async createSetupLinkToken(where: WhereOptions<UserAttributes>): Promise<string | Error> {
@@ -193,12 +198,11 @@ export class UserService {
   }
 
   public async checkToken(request: Request): Promise<UserResponseWithNameSpace | Error> {
+    const token = request.headers.get("Authorization")?.replace("Bearer ", "")
+    const payload = token ? this.readLoginToken(token) : null
+    if (!payload) return new Error("Invalid token")
+
     try {
-      const token = request.headers.get("Authorization")?.replace("Bearer ", "")
-
-      if (!token) return new Error("Invalid token")
-      const payload = jwt.verify(token, authConfig.jwtSecret, { algorithms: ["HS256"] }) as LoginTokenPayload
-
       const user = await DB.models.User.findByPk(payload.id, {
         include: {
           model: DB.models.Namespace,
@@ -220,7 +224,15 @@ export class UserService {
         is_admin: user.is_admin
       }
     } catch {
-      return new Error("Invalid token")
+      return new TokenCheckUnavailableError()
+    }
+  }
+
+  private readLoginToken(token: string): LoginTokenPayload | null {
+    try {
+      return jwt.verify(token, authConfig.jwtSecret, { algorithms: ["HS256"] }) as LoginTokenPayload
+    } catch {
+      return null
     }
   }
 

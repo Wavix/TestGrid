@@ -1,7 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
-import { getBodyPayload } from "../helpers"
+import { getBodyPayload, authErrorResponse } from "../helpers"
 
 import { UserService } from "@/app/services/user.service"
 
@@ -39,7 +39,7 @@ const auth = async (
 const checkToken = async (request: Request): Promise<NextResponse<UserCheckTokenResponse | ErrorResponse>> => {
   try {
     const user = await userService.checkToken(request)
-    if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
+    if (user instanceof Error) return authErrorResponse(user)
     return NextResponse.json({ user })
   } catch {
     return NextResponse.json({ error: "Token is invalid" }, { status: httpStatus.FORBIDDEN })

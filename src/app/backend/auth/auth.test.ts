@@ -151,12 +151,39 @@ describe("Backend auth", () => {
       expect((await GET(new RequestHelper(body.token).getRequest().request)).status).toBe(401)
     })
 
-    it("makes a deactivated user without rights an active admin", async () => {
-      await DB.models.User.update({ is_active: false, is_admin: false }, { where: { id: user.id } })
+    describe("makeAdmin", () => {
+      const makeAdmin = (email = "first-login@test.wavix") => new UserService().makeAdmin(email)
+      const setUser = async (values: { is_active: boolean; is_admin: boolean }) => {
+        await submit({ token: await newLink(), password: "test-password" })
+        await DB.models.User.update(values, { where: { id: user.id } })
+        return await DB.models.User.findByPk(user.id, { raw: true })
+      }
 
-      expect(await new UserService().makeAdmin("first-login@test.wavix")).toBe(true)
-      expect(await DB.models.User.findByPk(user.id)).toMatchObject({ is_active: true, is_admin: true })
-      expect(await new UserService().makeAdmin("nobody@test.wavix")).toBe(false)
+      it.each([
+        ["a deactivated admin", { is_active: false, is_admin: true }],
+        ["a user without rights", { is_active: true, is_admin: false }]
+      ])("makes %s an active admin and ends the old password and sessions", async (_, values) => {
+        const before = await setUser(values)
+
+        expect(await makeAdmin()).toBe(true)
+        expect(await DB.models.User.findByPk(user.id)).toMatchObject({
+          is_active: true,
+          is_admin: true,
+          password: "",
+          session_version: (before?.session_version ?? 0) + 1
+        })
+      })
+
+      it("leaves an active admin as is", async () => {
+        const before = await setUser({ is_active: true, is_admin: true })
+
+        expect(await makeAdmin()).toBe(true)
+        expect(await DB.models.User.findByPk(user.id, { raw: true })).toEqual(before)
+      })
+
+      it("reports an unknown email", async () => {
+        expect(await makeAdmin("nobody@test.wavix")).toBe(false)
+      })
     })
 
     it("does not create a link for a deactivated user", async () => {

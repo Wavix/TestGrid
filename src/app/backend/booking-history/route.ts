@@ -1,6 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
+import { authErrorResponse } from "@/app/backend/helpers"
 import { BookingHistoryService } from "@/app/services/booking-history.service"
 import { UserService } from "@/app/services/user.service"
 
@@ -15,7 +16,7 @@ export const GET = async (request: Request) => await getBookingHistory(request)
 const getBookingHistory = async (request: Request): Promise<NextResponse<BookingHistoryResponse | ErrorResponse>> => {
   try {
     const user = await userService.checkToken(request)
-    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.UNAUTHORIZED })
+    if (user instanceof Error) return authErrorResponse(user)
 
     const bookingHistory = await bookingHistoryService.getBookingHistory(user.namespace.id)
 

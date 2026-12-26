@@ -1,6 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
+import { authErrorResponse } from "@/app/backend/helpers"
 import { BookingHistoryService } from "@/app/services/booking-history.service"
 import { BookingService } from "@/app/services/booking.service"
 import { UserService } from "@/app/services/user.service"
@@ -21,7 +22,7 @@ const releaseStand = async (
 ): Promise<NextResponse<ReleaseStandResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
+  if (user instanceof Error) return authErrorResponse(user)
 
   const params = await query.params
   const bookingId = Number(params.bookingId || 0)

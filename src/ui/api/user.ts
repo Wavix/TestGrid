@@ -1,4 +1,4 @@
-import { clearAuthToken } from "./helpers"
+import { clearRefusedToken } from "./helpers"
 
 import type {
   UserAuthFirstLoginResponse,
@@ -35,10 +35,9 @@ export const setPassword = async (
 }
 
 export const checkToken = async (token: string): Promise<UserResponseWithNameSpace & ApiResponseError> => {
-  const response = await fetch("/backend/auth", {
-    headers: { Authorization: `Bearer ${token}` }
-  })
-  if (response.status === 401) clearAuthToken()
+  const authorization = `Bearer ${token}`
+  const response = await fetch("/backend/auth", { headers: { Authorization: authorization } })
+  if (response.status === 401) clearRefusedToken(authorization)
 
   const data = await response.json()
   return data.user ? data.user : data

@@ -1,6 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
+import { authErrorResponse } from "@/app/backend/helpers"
 import { UserService } from "@/app/services/user.service"
 
 import type { ErrorResponse } from "@/interfaces/general.interface"
@@ -16,7 +17,7 @@ const resetPassword = async (
 ): Promise<NextResponse<UserResetPasswordResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
+  if (user instanceof Error) return authErrorResponse(user)
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const params = await query.params

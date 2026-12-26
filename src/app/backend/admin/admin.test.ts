@@ -189,6 +189,31 @@ describe("Backend admin users", () => {
     expect((await setup.json()).user.id).toBe(user.id)
   })
 
+  it("ends the old password and sessions of a user who becomes active again", async () => {
+    const admin = await new User().create({ email: "activate-admin@test.wavix", name: "Admin" })
+    const target = await new User().create({
+      email: "activate-target@test.wavix",
+      name: "Target",
+      password: "test-password"
+    })
+    const patch = async (payload: Record<string, unknown>) => {
+      const { request, query } = new RequestHelper(admin.token).patchRequest(payload, { userId: `${target.id}` })
+      await updateUser(request, query)
+      return await DB.models.User.findByPk(target.id, { raw: true })
+    }
+
+    const renamed = await patch({ name: "Renamed", is_active: true })
+    await patch({ is_active: false })
+    const activated = await patch({ is_active: true })
+
+    await target.destroy()
+    await admin.destroy()
+
+    expect(renamed).toMatchObject({ password: target.data?.password, session_version: 0 })
+    expect(activated).toMatchObject({ password: "", session_version: 1 })
+    expect(activated?.is_active).toBeTruthy()
+  })
+
   it("does not show or change a user of another namespace", async () => {
     const admin = await new User().create({ email: "update-admin@test.wavix", name: "Admin" })
     const foreign = await DB.models.Namespace.create({ name: "foreign-update-namespace" })

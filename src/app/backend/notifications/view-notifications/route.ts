@@ -1,7 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
-import { getBodyPayload } from "@/app/backend/helpers"
+import { authErrorResponse, getBodyPayload } from "@/app/backend/helpers"
 import { NotificationService } from "@/app/services/notification.service"
 import { UserService } from "@/app/services/user.service"
 
@@ -18,7 +18,7 @@ const viewNotifications = async (
 ): Promise<NextResponse<NotificationsViewResponse | ErrorResponse>> => {
   try {
     const user = await userService.checkToken(request)
-    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.UNAUTHORIZED })
+    if (user instanceof Error) return authErrorResponse(user)
 
     const payload = await getBodyPayload(request)
 

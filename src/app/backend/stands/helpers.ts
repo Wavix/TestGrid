@@ -1,6 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
+import { authErrorResponse } from "@/app/backend/helpers"
 import { DB } from "@/app/database"
 import { UserService } from "@/app/services/user.service"
 import { config } from "@/config"
@@ -25,7 +26,7 @@ export const resolveClusterStand = async (
   query: NextQuery
 ): Promise<ClusterStandContext | NextResponse<ErrorResponse>> => {
   const user = await userService.checkToken(request)
-  if (user instanceof Error) return errorResponse("Invalid token", httpStatus.UNAUTHORIZED)
+  if (user instanceof Error) return authErrorResponse(user)
   if (!config.k8s.enabled) return errorResponse("Kubernetes stands are disabled", httpStatus.NOT_FOUND)
 
   const params = await query.params

@@ -5,15 +5,20 @@ export const getAuthToken = (): string => {
   return token ? `Bearer ${token}` : ""
 }
 
-export const clearAuthToken = (): void => localStorage.removeItem("auth_jwt")
+export const clearRefusedToken = (authorization: string): boolean => {
+  if (getAuthToken() !== authorization) return false
 
-export const backendFetch = async (url: string, init?: RequestInit): Promise<Response> => {
+  localStorage.removeItem("auth_jwt")
+  return true
+}
+
+export const backendFetch = async (
+  url: string,
+  init: RequestInit & { headers: { Authorization: string } }
+): Promise<Response> => {
   const response = await fetch(url, init)
 
-  if (response.status === 401) {
-    clearAuthToken()
-    window.location.assign("/login")
-  }
+  if (response.status === 401 && clearRefusedToken(init.headers.Authorization)) window.location.assign("/login")
 
   return response
 }

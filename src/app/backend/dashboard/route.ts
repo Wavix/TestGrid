@@ -1,6 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
+import { authErrorResponse } from "@/app/backend/helpers"
 import { BookingService } from "@/app/services/booking.service"
 import { DashboardService } from "@/app/services/dashboard.service"
 import { LastBranchService } from "@/app/services/last-branch.service"
@@ -25,7 +26,7 @@ export const GET = async (request: Request) => await getStandsDashboard(request)
 const getStandsDashboard = async (request: Request): Promise<NextResponse<Dashboard | ErrorResponse>> => {
   try {
     const user = await userService.checkToken(request)
-    if (user instanceof Error) return NextResponse.json({ error: "Invalid token" }, { status: httpStatus.UNAUTHORIZED })
+    if (user instanceof Error) return authErrorResponse(user)
 
     const namespace = await namepsaceService.findNamespaceById(user.namespace.id)
     if (namespace instanceof Error)

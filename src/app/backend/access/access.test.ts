@@ -87,6 +87,15 @@ describe("Backend access", () => {
     await user.destroy()
   })
 
+  it.each(ROUTES)("answers 503 to %s when the database fails", async (_, handler) => {
+    const spy = jest.spyOn(DB.models.User, "findByPk").mockRejectedValueOnce(new Error("SQLITE_BUSY"))
+    const response = await call(handler, user.token, stand.id)
+    spy.mockRestore()
+
+    expect(response.status).toBe(503)
+    expect(JSON.stringify(await response.json())).not.toContain("SQLITE")
+  })
+
   const signedWith = (secret: string) => jwt.sign({ id: user.id, is_admin: true }, secret)
 
   it.each(ROUTES)("%s answers 401 to an admin token signed with another secret", async (_, handler) => {

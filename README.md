@@ -149,7 +149,7 @@ Merge the mono request only after step 3 shows the tag. The Deployment uses the 
 - A first password needs a link from an admin ("Reset password" on the Admin page) or from `pnpm cli setuplink <email>`. Earlier versions let anyone who knew the email set it.
 - Earlier versions let anyone become an admin or take an account without a password, and those passwords stay valid. After the upgrade run `pnpm cli resetpasswords`: it empties every password and prints the admins of each namespace. In each namespace print a link for one admin you know with `setuplink`; that admin checks the Admin page and sends links to the others. A namespace without an admin gets one with `pnpm cli makeadmin <email>`.
 - Admins see and change only the users and bookings of their own namespace.
-- A password reset logs the user out.
+- A password reset logs the user out. A deactivated user who becomes active again, and a user whom `pnpm cli makeadmin` makes an admin, also loses the old password and needs a new link.
 - A missing or invalid login token is answered with 401 on every `/backend` route.
 
 ### Kubernetes stands (optional)

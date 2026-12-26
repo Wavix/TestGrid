@@ -1,7 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
-import { getBodyPayload } from "@/app/backend/helpers"
+import { authErrorResponse, getBodyPayload } from "@/app/backend/helpers"
 import { BookingHistoryService } from "@/app/services/booking-history.service"
 import { BookingService } from "@/app/services/booking.service"
 import { StandService } from "@/app/services/stand.service"
@@ -26,7 +26,7 @@ const standPatch = async (
 ): Promise<NextResponse<StandUpdateResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.UNAUTHORIZED })
+  if (user instanceof Error) return authErrorResponse(user)
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const payload = await getBodyPayload(request)
