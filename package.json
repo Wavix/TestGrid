@@ -1,6 +1,6 @@
 {
   "name": "testgrid",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "repository": "https://github.com/Wavix/testgrid",
   "author": "Wavix Inc.",
   "scripts": {
@@ -10,7 +10,7 @@
     "type": "tsc --project tsconfig.json --noEmit",
     "format": "prettier --write './src/**/*.{js,ts,json,tsx,scss}'",
     "start": "next start -p 7045",
-    "cli": "node -r @swc-node/register ./src/app/database/cli.ts",
+    "cli": "node --env-file-if-exists=.env -r @swc-node/register ./src/app/database/cli.ts",
     "migrate": "node -r @swc-node/register ./src/app/database/migrate.ts",
     "migrate:create": "pnpm migrate create --folder ./src/app/migrations --name",
     "test": "jest --forceExit --detectOpenHandles"

@@ -1,4 +1,3 @@
-import { useRouter } from "next/router"
 import { useState, useContext } from "react"
 
 import { LoginContext } from "@/ui/LoginContext"
@@ -15,7 +14,6 @@ interface Props {
 }
 
 const SignInForm: FC<Props> = ({ onError }) => {
-  const router = useRouter()
   const { onLoginStateChange } = useContext(LoginContext)
 
   const [isLoading, setIsLoading] = useState(false)
@@ -34,7 +32,7 @@ const SignInForm: FC<Props> = ({ onError }) => {
     try {
       const response = await API.auth(email, password)
 
-      if ("is_first_login" in response) return onFirstLogin()
+      if ("is_first_login" in response) return onError("Your password is not set. Ask an admin for a link to set it")
       if ("error" in response) return onError(response.error)
       if ("token" in response) localStorage.setItem("auth_jwt", response.token)
 
@@ -44,11 +42,6 @@ const SignInForm: FC<Props> = ({ onError }) => {
     } finally {
       setIsLoading(false)
     }
-  }
-
-  const onFirstLogin = () => {
-    const base64 = Buffer.from(email, "utf-8").toString("base64")
-    router.push(`/set-password?key=${base64}`, undefined, { shallow: true })
   }
 
   return (

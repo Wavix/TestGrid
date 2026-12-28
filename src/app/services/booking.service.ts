@@ -127,7 +127,9 @@ class BookingService {
     user: UserResponseWithNameSpace,
     booking: BookingWithStandAndRepositoryResponse
   ): Promise<boolean> {
-    if (booking.user_id === user.id || user.is_admin) {
+    const isNamespaceAdmin = user.is_admin && booking.namespace_id === user.namespace.id
+
+    if (booking.user_id === user.id || isNamespaceAdmin) {
       return !!(await DB.models.Booking.destroy({ where: { id } }))
     }
 

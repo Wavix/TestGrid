@@ -1,10 +1,23 @@
 import { randomUUID } from "crypto"
 
 import dayjs from "dayjs"
+import httpStatus from "http-status"
+import { NextResponse } from "next/server"
+
+import { TokenCheckUnavailableError } from "@/app/services/auth-error"
+
+import type { ErrorResponse } from "@/interfaces/general.interface"
 
 enum PayloadKeySource {
   Request = "request",
   Response = "response"
+}
+
+export const authErrorResponse = (error: Error): NextResponse<ErrorResponse> => {
+  const isUnavailable = error instanceof TokenCheckUnavailableError
+  const status = isUnavailable ? httpStatus.SERVICE_UNAVAILABLE : httpStatus.UNAUTHORIZED
+
+  return NextResponse.json({ error: error.message }, { status })
 }
 
 export const getBodyPayload = async (request: Request) => {

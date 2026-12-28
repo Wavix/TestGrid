@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken"
 import { Op } from "sequelize"
 
 import { DB } from "@/app/database"
+import { authConfig } from "@/config/auth"
 
 import type { NamespaceInstance } from "@/app/database/interfaces/namespace.interface"
 import type { UserCreationAttributes, UserAttributes } from "@/app/database/interfaces/user.interface"
@@ -14,7 +15,6 @@ class User {
   public data?: UserAttributes
 
   private saltRounds = 10
-  private secretKey = "dfhisdabcsdiubciweubfd37rg3279g39gG&@(E!&(E"
 
   public async create(payload?: Partial<UserCreationAttributes> | null): Promise<this> {
     const transaction = await DB.sequelize.transaction()
@@ -38,7 +38,8 @@ class User {
         email: user.email,
         id: user.id,
         is_admin: user.is_admin,
-        name: user.name
+        name: user.name,
+        session_version: user.session_version
       })
 
       this.id = user.id
@@ -91,8 +92,8 @@ class User {
     return namespace
   }
 
-  private generateToken = (payload: BaseUserResponse) => {
-    return jwt.sign(payload, this.secretKey, { expiresIn: "90d" })
+  private generateToken = (payload: BaseUserResponse & Pick<UserAttributes, "session_version">) => {
+    return jwt.sign(payload, authConfig.jwtSecret, { expiresIn: "90d" })
   }
 
   private async getHashedPassword(password?: string): Promise<string> {

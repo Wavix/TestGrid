@@ -35,6 +35,11 @@ cp .env.example .env
 
 `NEXT_PUBLIC_JIRA_URL` is used for Jira links in the UI.
 
+Two credentials are required. Each needs at least 32 characters, they must differ, and TestGrid does not start without them. Generate each one with `openssl rand -hex 32`:
+
+- `AUTH_JWT_SECRET` signs the login tokens. Changing it logs everyone out.
+- `BOOKING_API_TOKEN` is the token pipelines send to `/api/book`.
+
 Optional (if you need to remap Jira task prefixes parsed from branch names):
 
 - `JIRA_TASK_REPLACE_FROM`
@@ -69,7 +74,7 @@ Open [http://localhost:3000](http://localhost:3000).
 Send a booking request (this creates namespace/user/repository/stand automatically if they do not exist):
 
 ```bash
-curl -XPOST -H "Content-type: application/json" \
+curl -XPOST -H "Content-type: application/json" -H "Authorization: Bearer $BOOKING_API_TOKEN" \
   -d '{ "repository": "backend", "user_name": "John Smit", "user_email": "john@company.org", "namespace": "myorg", "stand": "qa1", "branch": "infra/test" }' \
   "http://localhost:3000/api/book"
 ```
@@ -80,7 +85,14 @@ Expected response:
 "Success!"
 ```
 
-After that, sign in with `john@company.org` on [http://localhost:3000](http://localhost:3000) and set password.
+A booking creates users without admin rights and without a password. Make the first one an admin of the namespace and print the link that sets the password. Open the link on [http://localhost:3000](http://localhost:3000):
+
+```bash
+pnpm cli makeadmin john@company.org
+pnpm cli setuplink john@company.org
+```
+
+The link works once, for 24 hours. The command resets the password if there is one. For later users an admin presses "Reset password" on the Admin page and sends them the link shown there.
 
 #### 6. Production build check
 
@@ -94,7 +106,7 @@ Every push to `develop` publishes `ghcr.io/wavix/testgrid` tagged `latest` and `
 
 ```bash
 docker build -t testgrid .
-docker run -p 7045:7045 -v testgrid-data:/data testgrid
+docker run -p 7045:7045 -v testgrid-data:/data -e AUTH_JWT_SECRET -e BOOKING_API_TOKEN testgrid
 ```
 
 The migrations alter tables of an existing `v1.0.0` database, so the container does not start on an empty volume: copy an existing `database.sqlite` into it first.
@@ -112,8 +124,8 @@ TestGrid has no release pipeline of its own: a version is an image tag, and the 
    gh api /orgs/Wavix/packages/container/testgrid/versions --jq '.[].metadata.container.tags[]' | grep -x <version>
    ```
 
-4. In `wavix/mono`, set `newTag: <version>` in `deploy/k8s/qa/apps/qa1/testgrid/kustomization.yaml` and the same tag in the image assertion of `services/ansible/ci/tests/test_testgrid_k8s.py`, then open a merge request to `main`.
-5. After that merge request is merged, the ArgoCD Application `qa1-testgrid` deploys the new image to `booking.wavix.dev`.
+4. In `wavix/mono`, set `newTag: <version>` in `deploy/k8s/qa/apps/internal/testgrid/kustomization.yaml` and the same tag in the image assertion of `services/ansible/ci/tests/test_testgrid_k8s.py`, then open a merge request to `main`.
+5. After that merge request is merged, the ArgoCD Application `internal-testgrid` deploys the new image to `booking.wavix.dev`.
 
 Merge the mono request only after step 3 shows the tag. The Deployment uses the `Recreate` strategy, so a pin to a tag that does not exist yet stops the running pod and leaves the new one in `ImagePullBackOff`.
 
@@ -126,6 +138,19 @@ Merge the mono request only after step 3 shows the tag. The Deployment uses the 
     - `pnpm rebuild sqlite3`
 - Port `3000` already in use
   - Stop previous dev process or use the URL shown in terminal (for example `http://localhost:3001`).
+
+### Upgrading to 1.7.0
+
+- Set `AUTH_JWT_SECRET` and `BOOKING_API_TOKEN` before the new version starts. The secret that earlier versions kept in the source code is refused.
+- Everyone has to log in again.
+- `/api/book` answers 401 without the booking token, so give the token to the pipelines first. Earlier versions ignore it.
+- `/api/book` answers 500 when it could not store a booking; it used to answer `"Success!"`.
+- `PATCH /backend/admin/stands/<id>` accepts only `is_smoke_test` and only for a stand of the admin's own namespace.
+- A first password needs a link from an admin ("Reset password" on the Admin page) or from `pnpm cli setuplink <email>`. Earlier versions let anyone who knew the email set it.
+- Earlier versions let anyone become an admin or take an account without a password, and those passwords stay valid. After the upgrade run `pnpm cli resetpasswords`: it empties every password and prints the admins of each namespace. In each namespace print a link for one admin you know with `setuplink`; that admin checks the Admin page and sends links to the others. A namespace without an admin gets one with `pnpm cli makeadmin <email>`.
+- Admins see and change only the users and bookings of their own namespace.
+- A password reset logs the user out. A deactivated user who becomes active again, and a user whom `pnpm cli makeadmin` makes an admin, also loses the old password and needs a new link.
+- A missing or invalid login token is answered with 401 on every `/backend` route.
 
 ### Kubernetes stands (optional)
 
@@ -209,9 +234,15 @@ To integrate with GitLab, utilize the provided GitLab template:
 ```yaml
 .testgrid:
   before_script:
-    - 'RESPONSE=$(curl -XPOST -H "Content-type: application/json" -d "{ \"repository\": \"$CI_PROJECT_NAME\", \"user_name\": \"$GITLAB_USER_NAME\", \"user_email\": \"$GITLAB_USER_EMAIL\", \"namespace\": \"$CI_PROJECT_NAMESPACE\", \"stand\": \"$DEPLOY_CLUSTER\", \"user_login\": \"$GITLAB_USER_LOGIN\", \"branch\": \"$CI_COMMIT_REF_NAME\" }" "https://testgrid.company.org/api/book" -s)'
-    - 'if echo "$RESPONSE" | grep -q "|"; then ERROR_MSG=$(echo "$RESPONSE" | cut -d "|" -f 2); echo -e "\033[0;31mTestGrid Error: $ERROR_MSG\033[0m"; exit 1; fi'
+    - |
+      json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+      BODY="{\"repository\":\"$(json "$CI_PROJECT_NAME")\",\"user_name\":\"$(json "$GITLAB_USER_NAME")\",\"user_email\":\"$(json "$GITLAB_USER_EMAIL")\",\"namespace\":\"$(json "$CI_PROJECT_NAMESPACE")\",\"stand\":\"$(json "$DEPLOY_CLUSTER")\",\"user_login\":\"$(json "$GITLAB_USER_LOGIN")\",\"branch\":\"$(json "$CI_COMMIT_REF_NAME")\"}"
+      RESPONSE=$(printf 'Authorization: Bearer %s\n' "$TESTGRID_BOOKING_TOKEN" | curl -sS -X POST -H @- -H "Content-Type: application/json" -d "$BODY" -w '\n%{http_code}' "https://testgrid.company.org/api/book") || { echo "TestGrid is unreachable"; exit 1; }
+      case "$RESPONSE" in *"|"*) echo "TestGrid Error: $(echo "$RESPONSE" | head -n 1 | cut -d "|" -f 2)"; exit 1 ;; esac
+      [ "$(echo "$RESPONSE" | tail -n 1)" = 200 ] || { echo "TestGrid Error: $RESPONSE"; exit 1; }
 ```
+
+`TESTGRID_BOOKING_TOKEN` is a masked CI/CD variable with the value of `BOOKING_API_TOKEN`. A refusal carries `|` in the body, for example `1|STAND IS ALREADY BOOKED`; any other answer than 200 is an error too.
 
 An approximate task in GitLabCI using TestGrid looks as follows:
 

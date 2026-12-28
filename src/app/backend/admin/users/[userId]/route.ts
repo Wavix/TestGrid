@@ -1,7 +1,7 @@
 import httpStatus from "http-status"
 import { NextResponse } from "next/server"
 
-import { getBodyPayload } from "@/app/backend/helpers"
+import { authErrorResponse, getBodyPayload } from "@/app/backend/helpers"
 import { UserService } from "@/app/services/user.service"
 
 import type { ErrorResponse } from "@/interfaces/general.interface"
@@ -18,7 +18,7 @@ const getUserDataAdmin = async (
 ): Promise<NextResponse<UserUpdateResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.BAD_REQUEST })
+  if (user instanceof Error) return authErrorResponse(user)
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const params = await query.params
@@ -27,7 +27,7 @@ const getUserDataAdmin = async (
     return NextResponse.json({ error: "User id must be a number" }, { status: httpStatus.INTERNAL_SERVER_ERROR })
 
   try {
-    const userDetails = await userService.getUserById(userId)
+    const userDetails = await userService.getUserById(userId, user.namespace.id)
     if (userDetails instanceof Error)
       return NextResponse.json({ error: userDetails.message }, { status: httpStatus.BAD_REQUEST })
 
@@ -43,7 +43,7 @@ const userUpdateAdmin = async (
 ): Promise<NextResponse<UserUpdateResponse | ErrorResponse>> => {
   const user = await userService.checkToken(request)
 
-  if (user instanceof Error) return NextResponse.json({ error: user.message }, { status: httpStatus.BAD_REQUEST })
+  if (user instanceof Error) return authErrorResponse(user)
   if (!user.is_admin) return NextResponse.json({ error: "Unauthorized" }, { status: httpStatus.FORBIDDEN })
 
   const payload = await getBodyPayload(request)
@@ -54,7 +54,7 @@ const userUpdateAdmin = async (
     return NextResponse.json({ error: "User id must be a number" }, { status: httpStatus.INTERNAL_SERVER_ERROR })
 
   try {
-    const patchUser = await userService.updateUser(payload, userId)
+    const patchUser = await userService.updateUser(payload, userId, user.namespace.id)
     if (patchUser instanceof Error)
       return NextResponse.json({ error: patchUser.message }, { status: httpStatus.BAD_REQUEST })
 

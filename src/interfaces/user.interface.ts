@@ -16,4 +16,5 @@ export interface UserUpdateResponse {
 
 export interface UserResetPasswordResponse {
   success: boolean
+  setup_token: string
 }

@@ -8,6 +8,7 @@ const createJestConfig = nextJest({
 const config = {
   coverageProvider: "v8",
   globalSetup: "./jest.before.ts",
+  setupFiles: ["<rootDir>/jest.env.ts"],
   testEnvironment: "node"
 }
 

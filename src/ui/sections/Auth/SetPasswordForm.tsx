@@ -1,4 +1,3 @@
-import { useRouter } from "next/router"
 import { useEffect, useState, useContext } from "react"
 
 import { LoginContext } from "@/ui/LoginContext"
@@ -15,20 +14,19 @@ interface Props {
 }
 
 const SetPasswordForm: FC<Props> = ({ onError }) => {
-  const router = useRouter()
   const { onLoginStateChange } = useContext(LoginContext)
 
   const [isLoading, setIsLoading] = useState(false)
   const [password, setPassword] = useState("")
   const [passwordConfirm, setPasswordConfirm] = useState("")
-  const [user, setUser] = useState("")
+  const [setupToken, setSetupToken] = useState("")
   const [isFormDisabled, setIsFormDisabled] = useState(false)
 
-  useEffect(() => {
-    const { key } = router.query
+  const readLink = () => {
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("token")
 
-    if (!key) {
-      onError("Token incorrect")
+    if (!token) {
+      onError("Ask an admin for a link to set your password")
       setIsFormDisabled(true)
       return
     }
@@ -36,9 +34,15 @@ const SetPasswordForm: FC<Props> = ({ onError }) => {
     onError(null)
     setIsFormDisabled(false)
 
-    const userKey = Buffer.from(key as string, "base64").toString("utf-8")
-    setUser(userKey)
-  }, [router.query])
+    setSetupToken(token)
+  }
+
+  useEffect(() => {
+    readLink()
+    window.addEventListener("hashchange", readLink)
+
+    return () => window.removeEventListener("hashchange", readLink)
+  }, [])
 
   const onFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -53,7 +57,7 @@ const SetPasswordForm: FC<Props> = ({ onError }) => {
       if (password !== passwordConfirm) throw Error("Passwords do not match")
       if (password.length < 6) throw Error("Password must be at least 6 characters long")
 
-      const response = await API.setPassword(user, password)
+      const response = await API.setPassword(setupToken, password)
 
       if ("error" in response) throw Error(response.error)
       if ("token" in response) localStorage.setItem("auth_jwt", response.token)
@@ -72,7 +76,6 @@ const SetPasswordForm: FC<Props> = ({ onError }) => {
       <h1>Set password</h1>
       {!isFormDisabled && (
         <div>
-          <div className={style.emailLabel}>{user}</div>
           <form className={style.form} onSubmit={onFormSubmit}>
             <Input
               type="password"

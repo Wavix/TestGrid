@@ -13,6 +13,7 @@ import { UserService } from "@/app/services/user.service"
 import { parseBranchList } from "@/helpers/branch-list"
 import { BookStatus } from "@/interfaces/book.interface"
 
+import { hasBookingCredentials } from "./credentials"
 import { schema } from "./validation"
 
 const namepsaceService = new NamespaceService()
@@ -26,7 +27,13 @@ const notificationService = new NotificationService()
 
 export const POST = async (request: Request) => await deploymentRequest(request)
 
+const UNAUTHORIZED_MESSAGE =
+  "1|The booking token is missing or wrong. Merge the main branch and check TESTGRID_BOOKING_TOKEN in CI"
+
 const deploymentRequest = async (request: Request) => {
+  if (!hasBookingCredentials(request))
+    return NextResponse.json({ error: UNAUTHORIZED_MESSAGE }, { status: httpStatus.UNAUTHORIZED })
+
   const payload = await getBodyPayload(request)
 
   if (!payload) return NextResponse.json({ error: "Payload is required" }, { status: httpStatus.BAD_REQUEST })
@@ -123,7 +130,7 @@ const deploymentRequest = async (request: Request) => {
     }
 
     return NextResponse.json("1|Error")
-  } catch {
-    return NextResponse.json("Success!")
+  } catch (error) {
+    return NextResponse.json({ error: (error as Error).message }, { status: httpStatus.INTERNAL_SERVER_ERROR })
   }
 }
